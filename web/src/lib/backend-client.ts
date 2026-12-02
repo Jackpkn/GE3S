@@ -9,6 +9,20 @@ interface ForwardOptions {
   authenticated?: boolean;
 }
 
+function backendUnreachableResponse(err: unknown): NextResponse {
+  const detail = err instanceof Error ? err.message : "Failed to reach GE3S API backend.";
+  return NextResponse.json(
+    {
+      error: {
+        code: "backend_unreachable",
+        message: `Could not connect to FastAPI service at ${BASE_URL}. Start it with 'uv run ge3s-agents'.`,
+        details: { cause: detail },
+      },
+    },
+    { status: 502 },
+  );
+}
+
 export async function forwardToBackend(
   path: string,
   options: ForwardOptions = {},
@@ -42,16 +56,49 @@ export async function forwardToBackend(
 
     return NextResponse.json(parsed, { status: upstream.status });
   } catch (err) {
-    const detail = err instanceof Error ? err.message : "Failed to reach GE3S API backend.";
-    return NextResponse.json(
-      {
-        error: {
-          code: "backend_unreachable",
-          message: `Could not connect to FastAPI service at ${BASE_URL}. Start it with 'uv run ge3s-agents'.`,
-          details: { cause: detail },
-        },
+    return backendUnreachableResponse(err);
+  }
+}
+
+export async function streamFromBackend(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  try {
+    const upstream = await fetch(`${BASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+        "X-API-Key": API_KEY,
       },
-      { status: 502 },
-    );
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal,
+    });
+
+    if (!upstream.ok || !upstream.body) {
+      const text = await upstream.text().catch(() => "");
+      let parsed: unknown;
+      try {
+        parsed = text ? JSON.parse(text) : { error: { message: `Upstream error (${upstream.status})` } };
+      } catch {
+        parsed = { error: { code: "upstream_stream_error", message: text || `Upstream error (${upstream.status})` } };
+      }
+      return NextResponse.json(parsed, { status: upstream.status || 502 });
+    }
+
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      },
+    });
+  } catch (err) {
+    return backendUnreachableResponse(err);
   }
 }

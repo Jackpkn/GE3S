@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { ArrowUp, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUp, RotateCcw, Sparkles, Square } from "lucide-react";
 import { ChatMessageCard } from "@/components/chat/chat-message-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { AgentSpec, ChatApiResponse, ChatTurn } from "@/lib/ge3s-types";
+import type { AgentSpec, ChatStreamEvent, ChatTurn } from "@/lib/ge3s-types";
 import { CHAT_STARTERS } from "@/lib/sample-presets";
+import { consumeSSE } from "@/lib/sse-client";
 
 interface ChatViewProps {
   agents: AgentSpec[];
@@ -29,58 +30,158 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({ behavior: loading ? "auto" : "smooth" });
   }, [turns, loading]);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  function stopStreaming() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }
+
+  function updateAssistantTurn(turnId: string, updater: (prev: ChatTurn) => ChatTurn) {
+    setTurns((prev) => prev.map((t) => (t.id === turnId ? updater(t) : t)));
+  }
 
   async function sendMessage(text: string) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
 
     const userTurn: ChatTurn = { id: crypto.randomUUID(), role: "user", content: trimmed };
-    const nextHistory = turns.map((t) => ({ role: t.role, content: t.content }));
+    const assistantId = crypto.randomUUID();
+    const placeholderTurn: ChatTurn = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      streaming: true,
+      statusText: "Connecting to GE³S AI...",
+    };
 
-    setTurns((prev) => [...prev, userTurn]);
+    const nextHistory = turns
+      .filter((t) => t.content.trim().length > 0)
+      .map((t) => ({ role: t.role, content: t.content }));
+
+    setTurns((prev) => [...prev, userTurn, placeholderTurn]);
     setInput("");
     setError(null);
     setLoading(true);
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     try {
-      const res = await fetch("/api/ge3s/chat", {
+      const res = await fetch("/api/ge3s/chat/stream", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           message: trimmed,
           history: nextHistory,
           preferred_agent: preferredAgent === "auto" ? null : preferredAgent,
         }),
+        signal: controller.signal,
       });
-      const data = await res.json();
+
       if (!res.ok) {
-        throw new Error(data?.error?.message || `Request failed (${res.status})`);
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.error?.message || `Request failed (${res.status})`);
       }
 
-      const payload = data as ChatApiResponse;
-      const assistantTurn: ChatTurn = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: payload.reply,
-        mode: payload.mode,
-        routing_reasoning: payload.routing_reasoning,
-        invoked_agent: payload.invoked_agent,
-        tool_suite: payload.tool_suite,
-        agent_run: payload.agent_run,
-        total_tokens: payload.total_tokens,
-        total_ai_credits: payload.total_ai_credits,
-        total_latency_ms: payload.total_latency_ms,
-        warnings: payload.warnings,
-      };
-      setTurns((prev) => [...prev, assistantTurn]);
-      onRunComplete?.();
+      let streamFailedMessage: string | null = null;
+
+      await consumeSSE(res, (raw) => {
+        const evt = raw as ChatStreamEvent;
+        switch (evt.event) {
+          case "status":
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              statusText: evt.data.message,
+            }));
+            break;
+          case "routing":
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              mode: evt.data.mode,
+              routing_reasoning: evt.data.reasoning,
+              invoked_agent: evt.data.agent_name ?? prev.invoked_agent,
+            }));
+            break;
+          case "agent_result":
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              invoked_agent: evt.data.invoked_agent,
+              tool_suite: evt.data.tool_suite,
+              agent_run: evt.data.agent_run,
+              warnings: evt.data.warnings,
+            }));
+            break;
+          case "token":
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              content: prev.content + evt.data.delta,
+              statusText: undefined,
+            }));
+            break;
+          case "done":
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              streaming: false,
+              statusText: undefined,
+              mode: evt.data.mode,
+              routing_reasoning: evt.data.routing_reasoning,
+              invoked_agent: evt.data.invoked_agent ?? prev.invoked_agent,
+              tool_suite: evt.data.tool_suite ?? prev.tool_suite,
+              total_tokens: evt.data.total_tokens,
+              total_ai_credits: evt.data.total_ai_credits,
+              total_latency_ms: evt.data.total_latency_ms,
+              warnings: evt.data.warnings,
+            }));
+            onRunComplete?.();
+            break;
+          case "error":
+            streamFailedMessage = evt.data.message || "Streaming error occurred.";
+            break;
+          default:
+            break;
+        }
+      });
+
+      if (streamFailedMessage) {
+        throw new Error(streamFailedMessage);
+      }
+
+      updateAssistantTurn(assistantId, (prev) => ({
+        ...prev,
+        streaming: false,
+        statusText: undefined,
+      }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reach GE3S AI.");
+      const isAbort = err instanceof DOMException && err.name === "AbortError";
+      if (isAbort) {
+        updateAssistantTurn(assistantId, (prev) => ({
+          ...prev,
+          streaming: false,
+          statusText: undefined,
+          content: prev.content || "_Generation stopped._",
+        }));
+      } else {
+        setError(err instanceof Error ? err.message : "Failed to reach GE3S AI.");
+        setTurns((prev) => prev.filter((t) => t.id !== assistantId || t.content.length > 0));
+        updateAssistantTurn(assistantId, (prev) => ({
+          ...prev,
+          streaming: false,
+          statusText: undefined,
+        }));
+      }
     } finally {
+      abortRef.current = null;
       setLoading(false);
     }
   }
@@ -91,7 +192,7 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
         <div>
           <h2 className="text-lg font-semibold text-foreground">GE³S AI Conversational Layer</h2>
           <p className="text-xs text-muted-foreground">
-            Decoupled conversational assistant routing natural language to task-specific agents via
+            Live SSE streaming assistant routing natural language to task-specific agents via
             server-side <span className="font-mono">X-API-Key</span>.
           </p>
         </div>
@@ -119,6 +220,7 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
               variant="outline"
               size="sm"
               onClick={() => {
+                stopStreaming();
                 setTurns([]);
                 setError(null);
               }}
@@ -141,8 +243,8 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
               <h3 className="text-base font-semibold">Ask GE³S AI about emissions, ESG, or risk</h3>
               <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
                 Describe an activity, disclosure, climate asset, or supplier scenario in plain
-                English. GE³S AI extracts structured parameters, invokes the matching task agent,
-                and returns verified outputs with token and credit telemetry.
+                English. GE³S AI extracts structured parameters, runs the matching task agent, and
+                streams verified outputs live with token and credit telemetry.
               </p>
               <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {CHAT_STARTERS.map((starter) => (
@@ -169,13 +271,6 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
             </div>
           ) : (
             turns.map((turn) => <ChatMessageCard key={turn.id} turn={turn} />)
-          )}
-
-          {loading && (
-            <div className="flex items-center gap-2.5 text-xs text-muted-foreground">
-              <Loader2 className="size-4 animate-spin text-primary" />
-              Routing request and executing task-specific agent...
-            </div>
           )}
 
           {error && (
@@ -207,14 +302,26 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
               rows={2}
               className="min-h-[48px] resize-none border-0 bg-muted/40 text-sm focus-visible:ring-1"
             />
-            <Button
-              type="submit"
-              disabled={loading || !input.trim()}
-              className="h-11 shrink-0 gap-1.5 px-4"
-            >
-              {loading ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
-              Send
-            </Button>
+            {loading ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={stopStreaming}
+                className="h-11 shrink-0 gap-1.5 px-4"
+              >
+                <Square className="size-3.5 fill-current" />
+                Stop
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                disabled={!input.trim()}
+                className="h-11 shrink-0 gap-1.5 px-4"
+              >
+                <ArrowUp className="size-4" />
+                Send
+              </Button>
+            )}
           </div>
         </form>
       </Card>

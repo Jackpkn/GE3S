@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Leaf, User } from "lucide-react";
+import { AlertTriangle, Leaf, Loader2, User } from "lucide-react";
 import { JsonViewer } from "@/components/shared/json-viewer";
 import { MarkdownProse } from "@/components/shared/markdown-prose";
 import { TelemetryPills } from "@/components/shared/telemetry-pills";
@@ -34,7 +34,32 @@ export function ChatMessageCard({ turn }: ChatMessageCardProps) {
         <Leaf className="size-4" />
       </div>
       <div className="min-w-0 flex-1 space-y-2.5 rounded-2xl rounded-tl-sm border border-border bg-card p-4 shadow-xs">
-        <MarkdownProse content={turn.content} />
+        {turn.streaming && turn.statusText && (
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
+            <Loader2 className="size-3.5 animate-spin" />
+            <span>{turn.statusText}</span>
+          </div>
+        )}
+
+        {turn.content ? (
+          <div>
+            <MarkdownProse content={turn.content} />
+            {turn.streaming && (
+              <span
+                aria-label="Streaming response"
+                className="mt-1 inline-block h-4 w-1.5 animate-pulse rounded-xs bg-primary align-middle"
+              />
+            )}
+          </div>
+        ) : (
+          turn.streaming &&
+          !turn.statusText && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-primary" />
+              Connecting to GE³S AI...
+            </div>
+          )
+        )}
 
         {(turn.invoked_agent || typeof turn.total_tokens === "number") && (
           <div className="pt-1">

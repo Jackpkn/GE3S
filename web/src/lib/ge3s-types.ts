@@ -51,6 +51,8 @@ export interface ChatTurn {
   id: string;
   role: "user" | "assistant";
   content: string;
+  streaming?: boolean;
+  statusText?: string;
   mode?: "invoke_agent" | "direct_answer" | "clarify";
   routing_reasoning?: string;
   invoked_agent?: string | null;
@@ -61,6 +63,42 @@ export interface ChatTurn {
   total_latency_ms?: number;
   warnings?: string[];
 }
+
+export type ChatStreamEvent =
+  | { event: "status"; data: { message: string } }
+  | {
+      event: "routing";
+      data: {
+        mode: "invoke_agent" | "direct_answer" | "clarify";
+        agent_name?: string;
+        reasoning: string;
+      };
+    }
+  | {
+      event: "agent_result";
+      data: {
+        invoked_agent: string;
+        tool_suite: string;
+        agent_run: RunEnvelope;
+        warnings: string[];
+      };
+    }
+  | { event: "token"; data: { delta: string } }
+  | {
+      event: "done";
+      data: {
+        mode: "invoke_agent" | "direct_answer" | "clarify";
+        routing_reasoning: string;
+        invoked_agent?: string | null;
+        tool_suite?: string | null;
+        router_tokens: number;
+        total_tokens: number;
+        total_ai_credits: number;
+        total_latency_ms: number;
+        warnings: string[];
+      };
+    }
+  | { event: "error"; data: { code?: string; message: string } };
 
 export interface ChatApiResponse {
   reply: string;
