@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import AsyncIterator
 
 from anthropic import (
     APIConnectionError,
@@ -17,7 +18,7 @@ from pydantic import BaseModel
 
 from ge3s_agents.core.config import Settings
 from ge3s_agents.core.exceptions import ProviderConfigError, ProviderTransientError
-from ge3s_agents.llm.base import LLMResult, ModelTier, TokenUsage
+from ge3s_agents.llm.base import LLMResult, ModelTier, StreamChunk, TokenUsage
 
 
 class AnthropicLLMProvider:
@@ -87,3 +88,42 @@ class AnthropicLLMProvider:
             provider=self.provider_name,
             latency_ms=latency_ms,
         )
+
+    async def stream_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        tier: ModelTier = "fast",
+        max_tokens: int = 1536,
+        temperature: float = 0.0,
+    ) -> AsyncIterator[StreamChunk]:
+        """Stream live text deltas using Anthropic SDK messages.stream."""
+        model_id = self.resolve_model(tier)
+        try:
+            async with self._client.messages.stream(
+                model=model_id,
+                max_tokens=max_tokens,
+                system=system_prompt,
+                messages=[{"role": "user", "content": user_prompt}],
+                extra_body={"temperature": temperature},
+            ) as stream:
+                async for text in stream.text_stream:
+                    if text:
+                        yield StreamChunk(delta=text, model_id=model_id)
+                final = await stream.get_final_message()
+                usage = TokenUsage(
+                    input_tokens=int(getattr(final.usage, "input_tokens", 0)),
+                    output_tokens=int(getattr(final.usage, "output_tokens", 0)),
+                    cache_read_tokens=int(
+                        getattr(final.usage, "cache_read_input_tokens", 0) or 0
+                    ),
+                    cache_write_tokens=int(
+                        getattr(final.usage, "cache_creation_input_tokens", 0) or 0
+                    ),
+                )
+                yield StreamChunk(done=True, usage=usage, model_id=model_id)
+        except (RateLimitError, APIConnectionError, APITimeoutError, InternalServerError) as exc:
+            raise ProviderTransientError(f"Anthropic stream transient error: {exc}") from exc
+        except (AnthropicAuthError, APIStatusError) as exc:
+            raise ProviderConfigError(f"Anthropic stream API error: {exc}") from exc

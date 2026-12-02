@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field, computed_field
@@ -41,6 +42,15 @@ class LLMResult[T: BaseModel](BaseModel):
     latency_ms: float = Field(ge=0.0)
 
 
+class StreamChunk(BaseModel):
+    """Single incremental token delta or final usage summary from stream_text."""
+
+    delta: str = ""
+    usage: TokenUsage | None = None
+    model_id: str | None = None
+    done: bool = False
+
+
 class LLMProvider(Protocol):
     """Unified async interface implemented by all model backends."""
 
@@ -61,4 +71,16 @@ class LLMProvider(Protocol):
         temperature: float = 0.0,
     ) -> LLMResult[T]:
         """Invoke the LLM and return a validated Pydantic model + usage telemetry."""
+        ...
+
+    def stream_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        tier: ModelTier = "fast",
+        max_tokens: int = 1536,
+        temperature: float = 0.0,
+    ) -> AsyncIterator[StreamChunk]:
+        """Stream incremental Markdown/text deltas followed by final usage."""
         ...

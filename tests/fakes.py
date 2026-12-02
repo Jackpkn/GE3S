@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from pydantic import BaseModel
 
-from ge3s_agents.llm.base import LLMResult, ModelTier, TokenUsage
+from ge3s_agents.llm.base import LLMResult, ModelTier, StreamChunk, TokenUsage
 
 
 class FakeLLMProvider:
@@ -62,6 +62,48 @@ class FakeLLMProvider:
             model_id=self.resolve_model(tier),
             provider=self.provider_name,
             latency_ms=12.5,
+        )
+
+    async def stream_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        tier: ModelTier = "fast",
+        max_tokens: int = 1536,
+        temperature: float = 0.0,
+    ) -> AsyncIterator[StreamChunk]:
+        self.calls.append(
+            {
+                "response_model": "stream_text",
+                "tier": tier,
+                "user_prompt": user_prompt,
+            }
+        )
+        model_id = self.resolve_model(tier)
+        try:
+            data = json.loads(user_prompt)
+        except json.JSONDecodeError:
+            data = {}
+        if "agent_output" in data:
+            tco2e = data["agent_output"].get("calculated_tco2e")
+            parts = [
+                "Matched IEA UAE grid electricity factor: ",
+                "**120 MWh** equals ",
+                f"**{tco2e} tCO2e**.",
+            ]
+        else:
+            parts = [
+                "GE3S AI coordinates ",
+                "10 specialized agents ",
+                "across 5 sustainability tools.",
+            ]
+        for piece in parts:
+            yield StreamChunk(delta=piece, model_id=model_id)
+        yield StreamChunk(
+            done=True,
+            usage=TokenUsage(input_tokens=210, output_tokens=45),
+            model_id=model_id,
         )
 
 

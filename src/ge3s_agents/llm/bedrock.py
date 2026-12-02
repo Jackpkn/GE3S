@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import threading
 import time
+from collections.abc import AsyncIterator
 from typing import Any
 
 import boto3
@@ -16,7 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from ge3s_agents.core.config import Settings
 from ge3s_agents.core.exceptions import ProviderConfigError, ProviderTransientError
-from ge3s_agents.llm.base import LLMResult, ModelTier, TokenUsage
+from ge3s_agents.llm.base import LLMResult, ModelTier, StreamChunk, TokenUsage
 from ge3s_agents.llm.schema_utils import build_inlined_schema, extract_json_object
 
 _TRANSIENT_CODES = frozenset(
@@ -167,3 +169,81 @@ class BedrockLLMProvider:
                 ) from exc
 
         raise ProviderTransientError("Bedrock returned no structured payload.")
+
+    async def stream_text(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        tier: ModelTier = "fast",
+        max_tokens: int = 1536,
+        temperature: float = 0.0,
+    ) -> AsyncIterator[StreamChunk]:
+        """Stream live text chunks from Bedrock Runtime converse_stream."""
+        model_id = self.resolve_model(tier)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[StreamChunk | Exception | None] = asyncio.Queue()
+        stop_event = threading.Event()
+
+        def _enqueue(item: StreamChunk | Exception | None) -> None:
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(queue.put_nowait, item)
+
+        def _worker() -> None:
+            usage = TokenUsage()
+            stream = None
+            try:
+                resp = self._client.converse_stream(
+                    modelId=model_id,
+                    system=[{"text": system_prompt}],
+                    messages=[{"role": "user", "content": [{"text": user_prompt}]}],
+                    inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+                )
+                stream = resp.get("stream")
+                for event in stream or []:
+                    if stop_event.is_set():
+                        return
+                    delta_text = (
+                        event.get("contentBlockDelta", {}).get("delta", {}).get("text")
+                    )
+                    if delta_text:
+                        _enqueue(StreamChunk(delta=delta_text, model_id=model_id))
+                    raw_usage = event.get("metadata", {}).get("usage")
+                    if raw_usage:
+                        usage = TokenUsage(
+                            input_tokens=int(raw_usage.get("inputTokens", 0)),
+                            output_tokens=int(raw_usage.get("outputTokens", 0)),
+                            cache_read_tokens=int(raw_usage.get("cacheReadInputTokens", 0)),
+                            cache_write_tokens=int(raw_usage.get("cacheWriteInputTokens", 0)),
+                        )
+                if not stop_event.is_set():
+                    _enqueue(StreamChunk(done=True, usage=usage, model_id=model_id))
+            except ClientError as exc:
+                err = exc.response.get("Error", {})
+                code = str(err.get("Code", "Unknown"))
+                msg = str(err.get("Message", str(exc)))
+                mapped: Exception = (
+                    ProviderTransientError(f"Bedrock stream transient error ({code}): {msg}")
+                    if code in _TRANSIENT_CODES
+                    else ProviderConfigError(f"Bedrock stream error ({code}): {msg}")
+                )
+                _enqueue(mapped)
+            except BotoCoreError as exc:
+                _enqueue(ProviderTransientError(f"Bedrock stream transport error: {exc}"))
+            finally:
+                if stream is not None and hasattr(stream, "close"):
+                    stream.close()
+                _enqueue(None)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+        finally:
+            stop_event.set()
