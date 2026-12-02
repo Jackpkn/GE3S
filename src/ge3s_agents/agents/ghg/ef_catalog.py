@@ -138,16 +138,19 @@ def rank_candidates(req: EFSelectionRequest) -> list[CandidateMatch]:
         if not exact_fuel and not alias_hit:
             continue
 
-        score = 0.50 if exact_fuel else 0.30
+        score = 0.40 if exact_fuel else 0.22
         exact_region = rec.region == norm_region
         if exact_region:
             score += 0.25
         elif rec.region == "GLOBAL":
-            score += 0.12
+            score += 0.10
 
         year_diff = abs(rec.year - req.year)
         exact_year = year_diff == 0
-        score += max(0.0, 0.15 - (year_diff * 0.04))
+        if exact_year:
+            score += 0.20
+        else:
+            score += max(0.0, 0.12 - ((year_diff - 1) * 0.04))
 
         if req.preferred_source and rec.source == req.preferred_source:
             score += 0.10
@@ -157,7 +160,7 @@ def rank_candidates(req: EFSelectionRequest) -> list[CandidateMatch]:
         ranked.append(
             CandidateMatch(
                 record=rec,
-                score=round(min(score, 1.0), 4),
+                score=round(score, 4),
                 exact_fuel=exact_fuel,
                 exact_region=exact_region,
                 exact_year=exact_year,
