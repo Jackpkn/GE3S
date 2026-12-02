@@ -325,6 +325,44 @@ def _mock_substitution_plan(prompt: str) -> dict[str, Any]:
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
     """Provide valid structured fixtures for all 10 GE3S agents in offline tests."""
     name = response_model.__name__
+    if name == "_RouterDecision":
+        data = json.loads(prompt)
+        msg = str(data.get("user_message", "")).lower()
+        if "electricity" in msg or "mwh" in msg or "diesel" in msg:
+            return {
+                "mode": "invoke_agent",
+                "agent_name": "ghg.emission_factor_selector",
+                "agent_payload_json": json.dumps(
+                    {
+                        "activity_description": "Purchased electricity in Dubai",
+                        "fuel_type": "grid_electricity",
+                        "region": "Dubai",
+                        "year": 2024,
+                        "quantity": 120.0,
+                        "unit": "MWh",
+                        "preferred_source": "IEA",
+                    }
+                ),
+                "reasoning": "User asked for UAE electricity emissions calculation.",
+                "direct_reply": None,
+            }
+        return {
+            "mode": "direct_answer",
+            "agent_name": None,
+            "agent_payload_json": None,
+            "reasoning": "General question about GE3S agents.",
+            "direct_reply": (
+                "GE3S AI coordinates 10 specialized agents across 5 sustainability tools."
+            ),
+        }
+    if name == "_SynthesizedReply":
+        data = json.loads(prompt)
+        tco2e = data.get("agent_output", {}).get("calculated_tco2e")
+        return {
+            "reply": (
+                f"Matched IEA UAE grid electricity factor: **120 MWh** equals **{tco2e} tCO2e**."
+            )
+        }
     if name == "_LLMEFChoice":
         return {
             "ef_id": "IPCC-2024-R410A-GLOBAL",
