@@ -7,8 +7,10 @@ from fastapi import APIRouter
 from ge3s_agents.api.v1.agents import router as agents_router
 from ge3s_agents.api.v1.credits import router as credits_router
 from ge3s_agents.api.v1.health import router as health_router
+from ge3s_agents.api.v1.pipelines import router as pipelines_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health_router)
 api_v1_router.include_router(agents_router)
 api_v1_router.include_router(credits_router)
+api_v1_router.include_router(pipelines_router)
