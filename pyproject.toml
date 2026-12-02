@@ -1,0 +1,44 @@
+[project]
+name = "ge3s-agents"
+version = "0.1.0"
+description = "GE3S Platform Suite AI agent orchestration and domain agents"
+authors = [
+    { name = "Jackpkn", email = "pawankumarbairwa879@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "anthropic>=2.16.0",
+    "boto3>=1.44.17",
+    "fastapi>=0.165.0",
+    "langgraph>=1.2.25",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "structlog>=26.1.0",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[project.scripts]
+ge3s-agents = "ge3s_agents.main:run"
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
