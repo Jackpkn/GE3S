@@ -69,6 +69,8 @@ class LLMProvider(Protocol):
         tier: ModelTier = "standard",
         max_tokens: int = 2048,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> LLMResult[T]:
         """Invoke the LLM and return a validated Pydantic model + usage telemetry."""
         ...
@@ -81,6 +83,8 @@ class LLMProvider(Protocol):
         tier: ModelTier = "fast",
         max_tokens: int = 1536,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> AsyncIterator[StreamChunk]:
         """Stream incremental Markdown/text deltas followed by final usage."""
         ...

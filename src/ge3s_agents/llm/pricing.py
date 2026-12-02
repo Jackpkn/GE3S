@@ -94,11 +94,13 @@ def estimate_cost_usd(
     *,
     config_path: str | None = None,
 ) -> float:
-    """Calculate estimated inference cost in USD."""
+    """Calculate estimated inference cost in USD including prompt-cache read/write multipliers."""
     rate = lookup_model_rate(model_id, config_path)
     input_cost = (usage.input_tokens / 1_000_000) * rate.input_per_million
+    cache_read_cost = (usage.cache_read_tokens / 1_000_000) * (rate.input_per_million * 0.1)
+    cache_write_cost = (usage.cache_write_tokens / 1_000_000) * (rate.input_per_million * 1.25)
     output_cost = (usage.output_tokens / 1_000_000) * rate.output_per_million
-    return round(input_cost + output_cost, 6)
+    return round(input_cost + cache_read_cost + cache_write_cost + output_cost, 6)
 
 
 def estimate_ai_credits(cost_usd: float, *, config_path: str | None = None) -> float:

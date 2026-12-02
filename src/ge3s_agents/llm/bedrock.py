@@ -32,6 +32,30 @@ _TRANSIENT_CODES = frozenset(
     }
 )
 
+_CACHE_POINT_MODEL_MARKERS = ("anthropic.claude", "amazon.nova")
+
+
+def supports_explicit_cache_point(model_id: str) -> bool:
+    """Return True when the Bedrock model family supports Converse cachePoint blocks."""
+    lowered = model_id.lower()
+    return any(marker in lowered for marker in _CACHE_POINT_MODEL_MARKERS)
+
+
+def build_bedrock_system_blocks(
+    model_id: str,
+    system_prompt: str,
+    cacheable_context: str | None = None,
+    *,
+    enable_cache: bool = True,
+) -> list[dict[str, Any]]:
+    """Build Converse API system blocks with optional Bedrock prompt cachePoint."""
+    blocks: list[dict[str, Any]] = [{"text": system_prompt}]
+    if cacheable_context:
+        blocks.append({"text": cacheable_context})
+    if enable_cache and supports_explicit_cache_point(model_id):
+        blocks.append({"cachePoint": {"type": "default"}})
+    return blocks
+
 
 class BedrockLLMProvider:
     """Async wrapper over Amazon Bedrock Runtime Converse API."""
@@ -73,6 +97,8 @@ class BedrockLLMProvider:
         tier: ModelTier = "standard",
         max_tokens: int = 2048,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> LLMResult[T]:
         model_id = self.resolve_model(tier)
         tool_name = f"emit_{response_model.__name__.lower()}"
@@ -88,12 +114,18 @@ class BedrockLLMProvider:
             ]
         }
         full_system = f"{system_prompt}\nReturn your final response via the `{tool_name}` tool."
+        system_blocks = build_bedrock_system_blocks(
+            model_id,
+            full_system,
+            cacheable_context,
+            enable_cache=enable_cache,
+        )
 
         start = time.perf_counter()
         response = await asyncio.to_thread(
             self._invoke_converse,
             model_id=model_id,
-            system_prompt=full_system,
+            system_blocks=system_blocks,
             user_prompt=user_prompt,
             tool_config=tool_config,
             max_tokens=max_tokens,
@@ -121,7 +153,7 @@ class BedrockLLMProvider:
         self,
         *,
         model_id: str,
-        system_prompt: str,
+        system_blocks: list[dict[str, Any]],
         user_prompt: str,
         tool_config: dict[str, Any],
         max_tokens: int,
@@ -130,7 +162,7 @@ class BedrockLLMProvider:
         try:
             return self._client.converse(
                 modelId=model_id,
-                system=[{"text": system_prompt}],
+                system=system_blocks,
                 messages=[{"role": "user", "content": [{"text": user_prompt}]}],
                 toolConfig=tool_config,
                 inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
@@ -178,9 +210,17 @@ class BedrockLLMProvider:
         tier: ModelTier = "fast",
         max_tokens: int = 1536,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> AsyncIterator[StreamChunk]:
         """Stream live text chunks from Bedrock Runtime converse_stream."""
         model_id = self.resolve_model(tier)
+        system_blocks = build_bedrock_system_blocks(
+            model_id,
+            system_prompt,
+            cacheable_context,
+            enable_cache=enable_cache,
+        )
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[StreamChunk | Exception | None] = asyncio.Queue()
         stop_event = threading.Event()
@@ -195,7 +235,7 @@ class BedrockLLMProvider:
             try:
                 resp = self._client.converse_stream(
                     modelId=model_id,
-                    system=[{"text": system_prompt}],
+                    system=system_blocks,
                     messages=[{"role": "user", "content": [{"text": user_prompt}]}],
                     inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
                 )
