@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Brain, Loader2, Sparkles, Square } from "lucide-react";
+import { ArrowUp, Brain, ChevronDown, Layers, Loader2, Sparkles, Square } from "lucide-react";
 import { ChatMessageCard } from "@/components/chat/chat-message-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { AgentSpec, ChatStreamEvent, ChatTurn } from "@/lib/ge3s-types";
+import type {
+  AgentSpec,
+  ChatStreamEvent,
+  ChatTurn,
+  ThreadSummaryRecord,
+} from "@/lib/ge3s-types";
 import { CHAT_STARTERS } from "@/lib/sample-presets";
 import { consumeSSE } from "@/lib/sse-client";
 
@@ -22,6 +27,7 @@ interface ChatViewProps {
   agents: AgentSpec[];
   threadId: string | null;
   initialTurns: ChatTurn[];
+  threadSummary?: ThreadSummaryRecord | null;
   loadingThread?: boolean;
   onThreadResolved?: (threadId: string) => void;
   onRunComplete?: () => void;
@@ -31,6 +37,7 @@ export function ChatView({
   agents,
   threadId,
   initialTurns,
+  threadSummary = null,
   loadingThread = false,
   onThreadResolved,
   onRunComplete,
@@ -39,6 +46,7 @@ export function ChatView({
   const [input, setInput] = useState("");
   const [preferredAgent, setPreferredAgent] = useState<string>("auto");
   const [useMemory, setUseMemory] = useState(true);
+  const [showSummary, setShowSummary] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const activeThreadIdRef = useRef<string | null>(threadId);
@@ -128,6 +136,7 @@ export function ChatView({
             updateAssistantTurn(assistantId, (prev) => ({
               ...prev,
               memories_used: evt.data.memories_used,
+              thread_compacted: evt.data.thread_compacted,
             }));
             break;
           case "routing":
@@ -139,13 +148,20 @@ export function ChatView({
             }));
             break;
           case "agent_result":
-            updateAssistantTurn(assistantId, (prev) => ({
-              ...prev,
-              invoked_agent: evt.data.invoked_agent,
-              tool_suite: evt.data.tool_suite,
-              agent_run: evt.data.agent_run,
-              warnings: evt.data.warnings,
-            }));
+            updateAssistantTurn(assistantId, (prev) => {
+              const existing = prev.agent_runs ?? (prev.agent_run ? [prev.agent_run] : []);
+              const alreadyPresent = existing.some((r) => r.run_id === evt.data.agent_run.run_id);
+              const nextRuns = alreadyPresent ? existing : [...existing, evt.data.agent_run];
+              return {
+                ...prev,
+                invoked_agent: prev.invoked_agent ?? evt.data.invoked_agent,
+                tool_suite: prev.tool_suite ?? evt.data.tool_suite,
+                agent_run: prev.agent_run ?? evt.data.agent_run,
+                agent_runs: nextRuns,
+                schema_repairs: (prev.schema_repairs ?? 0) + (evt.data.repaired ? 1 : 0),
+                warnings: evt.data.warnings,
+              };
+            });
             break;
           case "token":
             updateAssistantTurn(assistantId, (prev) => ({
@@ -167,6 +183,8 @@ export function ChatView({
               routing_reasoning: evt.data.routing_reasoning,
               invoked_agent: evt.data.invoked_agent ?? prev.invoked_agent,
               tool_suite: evt.data.tool_suite ?? prev.tool_suite,
+              schema_repairs: evt.data.schema_repairs ?? prev.schema_repairs,
+              thread_compacted: evt.data.thread_compacted ?? prev.thread_compacted,
               total_tokens: evt.data.total_tokens,
               cache_read_tokens: evt.data.cache_read_tokens,
               memories_used: evt.data.memories_used ?? prev.memories_used,
@@ -256,9 +274,49 @@ export function ChatView({
         </div>
 
         <span className="font-mono text-[11px] text-muted-foreground">
-          Prefix-cached · XML sandboxed
+          Parallel 1–3 agents · Verifier repair · Prefix-cached
         </span>
       </div>
+
+      {threadSummary && (
+        <div className="rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setShowSummary((prev) => !prev)}
+            className="flex w-full items-center justify-between gap-2 text-left"
+          >
+            <span className="flex items-center gap-2 font-medium text-primary">
+              <Layers className="size-3.5 shrink-0" />
+              <span>
+                Compacted working memory ({threadSummary.compacted_message_count} older msgs ·{" "}
+                {threadSummary.verified_facts.length} verified facts)
+              </span>
+            </span>
+            <ChevronDown
+              className={`size-3.5 text-primary transition-transform ${showSummary ? "rotate-180" : ""}`}
+            />
+          </button>
+          {showSummary && (
+            <div className="mt-2 space-y-1.5 border-t border-primary/15 pt-2 text-[11px] text-foreground/90">
+              {threadSummary.session_goal && (
+                <p>
+                  <span className="font-semibold">Goal:</span> {threadSummary.session_goal}
+                </p>
+              )}
+              {threadSummary.verified_facts.length > 0 && (
+                <div>
+                  <span className="font-semibold">Verified facts:</span>
+                  <ul className="mt-0.5 list-disc pl-4">
+                    {threadSummary.verified_facts.map((fact, idx) => (
+                      <li key={idx}>{fact}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border-border/80 bg-card/60">
         <div className="flex-1 space-y-5 overflow-y-auto p-5">

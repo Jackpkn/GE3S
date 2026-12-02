@@ -47,6 +47,15 @@ export interface RunEnvelope {
   telemetry: RunTelemetry;
 }
 
+export interface ThreadSummaryRecord {
+  session_goal: string;
+  verified_facts: string[];
+  decisions: string[];
+  open_items: string[];
+  compacted_message_count: number;
+  updated_at: string;
+}
+
 export interface ChatTurn {
   id: string;
   role: "user" | "assistant";
@@ -58,6 +67,9 @@ export interface ChatTurn {
   invoked_agent?: string | null;
   tool_suite?: string | null;
   agent_run?: RunEnvelope | null;
+  agent_runs?: RunEnvelope[];
+  schema_repairs?: number;
+  thread_compacted?: boolean;
   total_tokens?: number;
   cache_read_tokens?: number;
   memories_used?: number;
@@ -74,6 +86,7 @@ export type ChatStreamEvent =
         thread_id: string;
         title: string;
         memories_used: number;
+        thread_compacted?: boolean;
       };
     }
   | {
@@ -81,6 +94,7 @@ export type ChatStreamEvent =
       data: {
         mode: "invoke_agent" | "direct_answer" | "clarify";
         agent_name?: string;
+        planned_agents?: string[];
         reasoning: string;
       };
     }
@@ -90,6 +104,7 @@ export type ChatStreamEvent =
         invoked_agent: string;
         tool_suite: string;
         agent_run: RunEnvelope;
+        repaired?: boolean;
         warnings: string[];
       };
     }
@@ -101,7 +116,10 @@ export type ChatStreamEvent =
         mode: "invoke_agent" | "direct_answer" | "clarify";
         routing_reasoning: string;
         invoked_agent?: string | null;
+        invoked_agents?: string[];
         tool_suite?: string | null;
+        schema_repairs?: number;
+        thread_compacted?: boolean;
         router_tokens: number;
         total_tokens: number;
         cache_read_tokens?: number;
@@ -124,6 +142,7 @@ export interface ChatThreadSummary {
   message_count: number;
   tool_suites: string[];
   invoked_agents: string[];
+  has_summary?: boolean;
 }
 
 export interface ThreadMessageRecord {
@@ -137,6 +156,8 @@ export interface ThreadMessageRecord {
   invoked_agent?: string | null;
   tool_suite?: string | null;
   agent_run?: RunEnvelope | null;
+  agent_runs?: RunEnvelope[];
+  schema_repairs?: number;
   total_tokens?: number | null;
   cache_read_tokens?: number | null;
   total_ai_credits?: number | null;
@@ -145,6 +166,7 @@ export interface ThreadMessageRecord {
 }
 
 export interface ChatThreadDetail extends ChatThreadSummary {
+  summary?: ThreadSummaryRecord | null;
   messages: ThreadMessageRecord[];
 }
 

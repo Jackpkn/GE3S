@@ -1,11 +1,24 @@
 "use client";
 
-import { Brain, Clock, Coins, Cpu, ShieldAlert, ShieldCheck, Zap } from "lucide-react";
+import {
+  Brain,
+  Clock,
+  Coins,
+  Cpu,
+  Layers,
+  ShieldAlert,
+  ShieldCheck,
+  Wrench,
+  Zap,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 interface TelemetryPillsProps {
   agentName?: string | null;
   toolSuite?: string | null;
+  agentRunsCount?: number;
+  schemaRepairs?: number;
+  threadCompacted?: boolean;
   tokens?: number;
   cacheReadTokens?: number;
   memoriesUsed?: number;
@@ -18,6 +31,9 @@ interface TelemetryPillsProps {
 export function TelemetryPills({
   agentName,
   toolSuite,
+  agentRunsCount = 0,
+  schemaRepairs = 0,
+  threadCompacted = false,
   tokens,
   cacheReadTokens,
   memoriesUsed,
@@ -28,18 +44,43 @@ export function TelemetryPills({
 }: TelemetryPillsProps) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-      {agentName && (
+      {agentRunsCount > 1 ? (
         <Badge
           variant="secondary"
-          className="gap-1 bg-primary/10 text-primary hover:bg-primary/15"
+          className="gap-1 bg-primary/12 text-primary hover:bg-primary/15"
         >
           <Cpu className="size-3" />
-          {agentName}
+          {agentRunsCount} agents parallel
         </Badge>
+      ) : (
+        agentName && (
+          <Badge
+            variant="secondary"
+            className="gap-1 bg-primary/10 text-primary hover:bg-primary/15"
+          >
+            <Cpu className="size-3" />
+            {agentName}
+          </Badge>
+        )
       )}
-      {toolSuite && (
+      {toolSuite && agentRunsCount <= 1 && (
         <Badge variant="outline" className="font-sans text-[11px] font-medium">
           {toolSuite}
+        </Badge>
+      )}
+      {schemaRepairs > 0 && (
+        <Badge
+          variant="outline"
+          className="gap-1 border-sky-200 bg-sky-50/80 text-sky-800"
+        >
+          <Wrench className="size-3" />
+          {schemaRepairs} schema repaired
+        </Badge>
+      )}
+      {threadCompacted && (
+        <Badge variant="outline" className="gap-1 border-border bg-muted/60 text-muted-foreground">
+          <Layers className="size-3" />
+          compacted ctx
         </Badge>
       )}
       {typeof tokens === "number" && (

@@ -28,6 +28,14 @@ export function ChatMessageCard({ turn }: ChatMessageCardProps) {
     );
   }
 
+  const runs =
+    turn.agent_runs && turn.agent_runs.length > 0
+      ? turn.agent_runs
+      : turn.agent_run
+        ? [turn.agent_run]
+        : [];
+  const piiTotal = runs.reduce((acc, r) => acc + (r.telemetry?.pii_redactions ?? 0), 0);
+
   return (
     <div className="flex items-start gap-3">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-primary ring-1 ring-primary/20">
@@ -61,17 +69,20 @@ export function ChatMessageCard({ turn }: ChatMessageCardProps) {
           )
         )}
 
-        {(turn.invoked_agent || typeof turn.total_tokens === "number") && (
+        {(runs.length > 0 || turn.invoked_agent || typeof turn.total_tokens === "number") && (
           <div className="pt-1">
             <TelemetryPills
-              agentName={turn.invoked_agent}
-              toolSuite={turn.tool_suite}
+              agentName={turn.invoked_agent ?? runs[0]?.agent_name}
+              toolSuite={turn.tool_suite ?? runs[0]?.tool_suite}
+              agentRunsCount={runs.length}
+              schemaRepairs={turn.schema_repairs}
+              threadCompacted={turn.thread_compacted}
               tokens={turn.total_tokens}
               cacheReadTokens={turn.cache_read_tokens}
               memoriesUsed={turn.memories_used}
               aiCredits={turn.total_ai_credits}
               latencyMs={turn.total_latency_ms}
-              piiRedactions={turn.agent_run?.telemetry.pii_redactions}
+              piiRedactions={piiTotal}
               warningsCount={turn.warnings?.length ?? 0}
             />
           </div>
@@ -88,11 +99,16 @@ export function ChatMessageCard({ turn }: ChatMessageCardProps) {
           </div>
         )}
 
-        {turn.agent_run && (
-          <JsonViewer
-            title={`Task Agent Output (${turn.agent_run.agent_name})`}
-            data={turn.agent_run.output}
-          />
+        {runs.length > 0 && (
+          <div className="space-y-2">
+            {runs.map((run) => (
+              <JsonViewer
+                key={run.run_id}
+                title={`Task Agent Output (${run.agent_name} · ${run.tool_suite})`}
+                data={run.output}
+              />
+            ))}
+          </div>
         )}
       </div>
     </div>

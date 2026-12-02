@@ -18,6 +18,7 @@ import type {
   MemoryRecord,
   RunAuditRecord,
   ThreadMessageRecord,
+  ThreadSummaryRecord,
   WorkspaceSection,
 } from "@/lib/ge3s-types";
 
@@ -31,6 +32,8 @@ function mapPersistedMessages(records: ThreadMessageRecord[]): ChatTurn[] {
     invoked_agent: m.invoked_agent,
     tool_suite: m.tool_suite,
     agent_run: m.agent_run,
+    agent_runs: m.agent_runs && m.agent_runs.length > 0 ? m.agent_runs : undefined,
+    schema_repairs: m.schema_repairs,
     total_tokens: m.total_tokens ?? undefined,
     cache_read_tokens: m.cache_read_tokens ?? undefined,
     total_ai_credits: m.total_ai_credits ?? undefined,
@@ -56,6 +59,7 @@ export function WorkspaceShell() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [chatSessionKey, setChatSessionKey] = useState<string>("new-0");
   const [loadedTurns, setLoadedTurns] = useState<ChatTurn[]>([]);
+  const [loadedSummary, setLoadedSummary] = useState<ThreadSummaryRecord | null>(null);
   const [loadingThread, setLoadingThread] = useState(false);
   const threadLoadSeqRef = useRef(0);
   const memoryRefreshTimerRef = useRef<number | null>(null);
@@ -177,6 +181,7 @@ export function WorkspaceShell() {
       if (res.ok) {
         const detail = (await res.json()) as ChatThreadDetail;
         setLoadedTurns(mapPersistedMessages(detail.messages));
+        setLoadedSummary(detail.summary ?? null);
         setChatSessionKey(`thread-${threadId}-${seq}`);
       }
     } finally {
@@ -191,6 +196,7 @@ export function WorkspaceShell() {
     setActiveSection("chat");
     setActiveThreadId(null);
     setLoadedTurns([]);
+    setLoadedSummary(null);
     setLoadingThread(false);
     setChatSessionKey(`new-${Date.now()}`);
   }
@@ -262,6 +268,7 @@ export function WorkspaceShell() {
                 agents={agents}
                 threadId={activeThreadId}
                 initialTurns={loadedTurns}
+                threadSummary={loadedSummary}
                 loadingThread={loadingThread}
                 onThreadResolved={(resolvedId) => {
                   setActiveThreadId(resolvedId);
