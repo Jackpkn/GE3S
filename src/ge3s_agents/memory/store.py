@@ -17,6 +17,7 @@ from ge3s_agents.memory.schemas import (
     MemoryRecord,
     MemoryUpsertInput,
     ThreadMessageRecord,
+    ThreadSummaryRecord,
     utc_now_iso,
 )
 
@@ -45,6 +46,10 @@ class MemoryStore(Protocol):
     async def append_message(
         self, *, namespace: str, message: ThreadMessageRecord
     ) -> ChatThreadSummary: ...
+
+    async def save_thread_summary(
+        self, *, namespace: str, thread_id: str, summary: ThreadSummaryRecord
+    ) -> bool: ...
 
     async def upsert_memory(
         self, *, namespace: str, item: MemoryUpsertInput
@@ -123,7 +128,8 @@ class SQLiteMemoryStore:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     tool_suites_json TEXT NOT NULL DEFAULT '[]',
-                    invoked_agents_json TEXT NOT NULL DEFAULT '[]'
+                    invoked_agents_json TEXT NOT NULL DEFAULT '[]',
+                    summary_json TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_chat_threads_ns_updated
                     ON chat_threads(namespace, updated_at DESC);
@@ -165,9 +171,13 @@ class SQLiteMemoryStore:
                 );
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_threads)").fetchall()}
+            if "summary_json" not in cols:
+                conn.execute("ALTER TABLE chat_threads ADD COLUMN summary_json TEXT")
 
     @staticmethod
     def _row_to_thread_summary(row: sqlite3.Row, message_count: int) -> ChatThreadSummary:
+        raw_summary = dict(row).get("summary_json")
         return ChatThreadSummary(
             thread_id=row["thread_id"],
             namespace=row["namespace"],
@@ -177,6 +187,7 @@ class SQLiteMemoryStore:
             message_count=message_count,
             tool_suites=json.loads(row["tool_suites_json"] or "[]"),
             invoked_agents=json.loads(row["invoked_agents_json"] or "[]"),
+            has_summary=bool(raw_summary),
         )
 
     @staticmethod
@@ -193,6 +204,8 @@ class SQLiteMemoryStore:
             invoked_agent=meta.get("invoked_agent"),
             tool_suite=meta.get("tool_suite"),
             agent_run=meta.get("agent_run"),
+            agent_runs=meta.get("agent_runs", []),
+            schema_repairs=int(meta.get("schema_repairs", 0) or 0),
             total_tokens=meta.get("total_tokens"),
             cache_read_tokens=meta.get("cache_read_tokens"),
             total_ai_credits=meta.get("total_ai_credits"),
@@ -269,8 +282,16 @@ class SQLiteMemoryStore:
                 (thread_id,),
             ).fetchall()
         messages = [self._row_to_message(r) for r in msg_rows]
-        summary = self._row_to_thread_summary(row, len(messages))
-        return ChatThreadDetail(**summary.model_dump(), messages=messages)
+        summary_meta = self._row_to_thread_summary(row, len(messages))
+        raw_summary = dict(row).get("summary_json")
+        parsed_summary = (
+            ThreadSummaryRecord.model_validate(json.loads(raw_summary)) if raw_summary else None
+        )
+        return ChatThreadDetail(
+            **summary_meta.model_dump(),
+            summary=parsed_summary,
+            messages=messages,
+        )
 
     def _rename_thread_sync(
         self, namespace: str, thread_id: str, title: str
@@ -344,6 +365,13 @@ class SQLiteMemoryStore:
                 suites.append(message.tool_suite)
             if message.invoked_agent and message.invoked_agent not in agents:
                 agents.append(message.invoked_agent)
+            for run in message.agent_runs:
+                r_suite = run.get("tool_suite")
+                r_agent = run.get("agent_name")
+                if isinstance(r_suite, str) and r_suite and r_suite not in suites:
+                    suites.append(r_suite)
+                if isinstance(r_agent, str) and r_agent and r_agent not in agents:
+                    agents.append(r_agent)
 
             conn.execute(
                 """
@@ -560,10 +588,30 @@ class SQLiteMemoryStore:
     async def delete_thread(self, *, namespace: str, thread_id: str) -> bool:
         return await asyncio.to_thread(self._delete_thread_sync, namespace, thread_id)
 
+    def _save_thread_summary_sync(
+        self, namespace: str, thread_id: str, summary: ThreadSummaryRecord
+    ) -> bool:
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE chat_threads SET summary_json = ?
+                WHERE thread_id = ? AND namespace = ?
+                """,
+                (summary.model_dump_json(), thread_id, namespace),
+            )
+        return cur.rowcount > 0
+
     async def append_message(
         self, *, namespace: str, message: ThreadMessageRecord
     ) -> ChatThreadSummary:
         return await asyncio.to_thread(self._append_message_sync, namespace, message)
+
+    async def save_thread_summary(
+        self, *, namespace: str, thread_id: str, summary: ThreadSummaryRecord
+    ) -> bool:
+        return await asyncio.to_thread(
+            self._save_thread_summary_sync, namespace, thread_id, summary
+        )
 
     async def upsert_memory(self, *, namespace: str, item: MemoryUpsertInput) -> MemoryRecord:
         return await asyncio.to_thread(self._upsert_memory_sync, namespace, item)

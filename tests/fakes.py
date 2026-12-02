@@ -91,7 +91,12 @@ class FakeLLMProvider:
             }
         )
         model_id = self.resolve_model(tier)
-        if "<agent_output" in user_prompt or "agent_output" in user_prompt:
+        has_agent_data = (
+            "<agent_results" in user_prompt
+            or "<agent_output" in user_prompt
+            or "agent_output" in user_prompt
+        )
+        if has_agent_data:
             tco2e = _extract_calculated_tco2e(user_prompt)
             parts = [
                 "Matched IEA UAE grid electricity factor: ",
@@ -383,6 +388,17 @@ def _extract_xml_section(prompt: str, tag: str) -> str:
 
 
 def _extract_calculated_tco2e(prompt: str) -> Any:
+    results_section = _extract_xml_section(prompt, "agent_results")
+    if results_section:
+        try:
+            items = json.loads(results_section)
+            if isinstance(items, list):
+                for item in items:
+                    val = item.get("output", {}).get("calculated_tco2e")
+                    if val is not None:
+                        return val
+        except json.JSONDecodeError:
+            pass
     section = _extract_xml_section(prompt, "agent_output")
     raw = section or prompt
     try:
@@ -397,6 +413,31 @@ def _extract_calculated_tco2e(prompt: str) -> Any:
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
     """Provide valid structured fixtures for all 10 GE3S agents in offline tests."""
     name = response_model.__name__
+    if name == "_LLMCompactedSummary":
+        return {
+            "session_goal": "Track Dubai facility Scope 2 emissions and EU compliance readiness.",
+            "verified_facts": [
+                "Dubai grid electricity 120 MWh = 48.48 tCO2e via IEA-2024-ELEC-UAE."
+            ],
+            "decisions": ["Use IEA 2024 grid emission factors for UAE sites."],
+            "open_items": ["Review EU CBAM embedded emissions reporting timeline."],
+        }
+    if name == "_PayloadRepairResult":
+        return {
+            "can_repair": True,
+            "repaired_payload_json": json.dumps(
+                {
+                    "activity_description": "Purchased electricity in Dubai",
+                    "fuel_type": "grid_electricity",
+                    "region": "Dubai",
+                    "year": 2024,
+                    "quantity": 120.0,
+                    "unit": "MWh",
+                    "preferred_source": "IEA",
+                }
+            ),
+            "clarifying_question": None,
+        }
     if name == "_MemoryExtractionBatch":
         user_text = _extract_xml_section(prompt, "user_input").lower()
         if "dubai" in user_text or "iea" in user_text or "120 mwh" in user_text:

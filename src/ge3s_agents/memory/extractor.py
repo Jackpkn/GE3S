@@ -43,6 +43,7 @@ class MemoryExtractor:
         assistant_reply: str,
         invoked_agent: str | None = None,
         agent_output: dict[str, Any] | None = None,
+        agent_results: list[dict[str, Any]] | None = None,
     ) -> list[MemoryRecord]:
         """Extract durable facts from a completed turn without failing the user request."""
         try:
@@ -57,13 +58,16 @@ class MemoryExtractor:
             ]
             clean_user, _ = scrub_pii(user_message)
             clean_reply, _ = scrub_pii(assistant_reply[:1600])
+            fallback_results = (
+                [{"agent_name": invoked_agent, "output": agent_output}] if agent_output else None
+            )
             built = MEMORY_EXTRACTOR_PROMPT.build(
                 dynamic_sections={
                     "existing_memories": existing_compact,
                     "user_input": clean_user,
                     "assistant_reply": clean_reply,
                     "invoked_agent": invoked_agent,
-                    "agent_output": agent_output,
+                    "agent_results": agent_results or fallback_results,
                 }
             )
             result = await self._llm.generate_structured(

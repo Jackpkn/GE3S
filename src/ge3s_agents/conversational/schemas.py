@@ -39,7 +39,7 @@ class ChatRequest(BaseModel):
 
 
 class ChatResponse(BaseModel):
-    """Conversational answer paired with any invoked task-specific agent output."""
+    """Conversational answer paired with any invoked task-specific agent outputs."""
 
     reply: str
     mode: RoutingMode
@@ -48,6 +48,9 @@ class ChatResponse(BaseModel):
     invoked_agent: str | None = None
     tool_suite: str | None = None
     agent_run: RunEnvelope | None = None
+    agent_runs: list[RunEnvelope] = Field(default_factory=list)
+    schema_repairs: int = Field(default=0, ge=0)
+    thread_compacted: bool = False
     router_tokens: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
     cache_read_tokens: int = Field(default=0, ge=0)

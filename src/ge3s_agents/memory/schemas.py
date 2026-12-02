@@ -1,4 +1,4 @@
-"""Pydantic contracts for persistent chat threads and long-term organization memory."""
+"""Pydantic contracts for persistent chat threads, rolling summaries, and org memory."""
 
 from __future__ import annotations
 
@@ -15,8 +15,19 @@ def utc_now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
+class ThreadSummaryRecord(BaseModel):
+    """Evidence-preserving rolling working summary for long multi-agent threads."""
+
+    session_goal: str = Field(default="", max_length=400)
+    verified_facts: list[str] = Field(default_factory=list, max_length=12)
+    decisions: list[str] = Field(default_factory=list, max_length=8)
+    open_items: list[str] = Field(default_factory=list, max_length=6)
+    compacted_message_count: int = Field(default=0, ge=0)
+    updated_at: str = Field(default_factory=utc_now_iso)
+
+
 class ThreadMessageRecord(BaseModel):
-    """Persisted conversational turn including optional structured agent output."""
+    """Persisted conversational turn including one or more structured agent outputs."""
 
     message_id: str
     thread_id: str
@@ -28,6 +39,8 @@ class ThreadMessageRecord(BaseModel):
     invoked_agent: str | None = None
     tool_suite: str | None = None
     agent_run: dict[str, Any] | None = None
+    agent_runs: list[dict[str, Any]] = Field(default_factory=list)
+    schema_repairs: int = Field(default=0, ge=0)
     total_tokens: int | None = None
     cache_read_tokens: int | None = None
     total_ai_credits: float | None = None
@@ -46,11 +59,13 @@ class ChatThreadSummary(BaseModel):
     message_count: int = 0
     tool_suites: list[str] = Field(default_factory=list)
     invoked_agents: list[str] = Field(default_factory=list)
+    has_summary: bool = False
 
 
 class ChatThreadDetail(ChatThreadSummary):
-    """Full thread summary paired with chronological message history."""
+    """Full thread summary paired with chronological history and working summary."""
 
+    summary: ThreadSummaryRecord | None = None
     messages: list[ThreadMessageRecord] = Field(default_factory=list)
 
 

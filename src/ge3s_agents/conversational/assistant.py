@@ -1,30 +1,37 @@
-"""Decoupled GE3S AI conversational router with prompt caching, threads, and memory."""
+"""Decoupled GE3S AI conversational planner with parallel execution, repair, and memory."""
 
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
-from ge3s_agents.conversational.prompts import _RouterDecision, _SynthesizedReply
-from ge3s_agents.conversational.schemas import ChatRequest, ChatResponse
-from ge3s_agents.core.exceptions import (
-    AgentNotFoundError,
-    GE3SAgentError,
-    ValidationFailedError,
+from ge3s_agents.conversational.executor import PlannedCallExecutor, PlannedCallOutcome
+from ge3s_agents.conversational.prompts import (
+    _PlannedAgentCall,
+    _RouterDecision,
+    _SynthesizedReply,
 )
+from ge3s_agents.conversational.schemas import ChatRequest, ChatResponse
+from ge3s_agents.core.exceptions import GE3SAgentError
 from ge3s_agents.core.security import scrub_pii
 from ge3s_agents.llm.base import LLMProvider, TokenUsage
 from ge3s_agents.llm.pricing import estimate_ai_credits, estimate_cost_usd
+from ge3s_agents.memory.compactor import SLIDING_WINDOW_MESSAGES, ThreadCompactor
 from ge3s_agents.memory.extractor import MemoryExtractor
-from ge3s_agents.memory.schemas import ChatThreadSummary, MemoryRecord, ThreadMessageRecord
+from ge3s_agents.memory.schemas import (
+    ChatThreadSummary,
+    MemoryRecord,
+    ThreadMessageRecord,
+    ThreadSummaryRecord,
+)
 from ge3s_agents.memory.store import MemoryStore
 from ge3s_agents.orchestration.graph import AgentOrchestrator
 from ge3s_agents.orchestration.registry import AgentRegistry
+from ge3s_agents.orchestration.state import RunEnvelope
 from ge3s_agents.prompts import (
     CONVERSATIONAL_DIRECT_ANSWER_PROMPT,
     CONVERSATIONAL_ROUTER_PROMPT,
@@ -40,7 +47,7 @@ _BACKGROUND_TASKS: set[asyncio.Task[Any]] = set()
 
 
 async def flush_background_memory_tasks() -> None:
-    """Await any in-flight background memory extraction tasks (useful in tests/shutdown)."""
+    """Await any in-flight background memory extraction or thread compaction tasks."""
     if _BACKGROUND_TASKS:
         await asyncio.gather(*list(_BACKGROUND_TASKS), return_exceptions=True)
 
@@ -49,6 +56,7 @@ async def flush_background_memory_tasks() -> None:
 class _PreparedChat:
     thread_id: str | None
     thread_summary: ChatThreadSummary | None
+    compacted_summary: ThreadSummaryRecord | None
     scrubbed_message: str
     scrubbed_history: list[dict[str, Any]]
     cacheable_catalog_block: str
@@ -59,7 +67,7 @@ class _PreparedChat:
 
 
 class GE3SAIConversationalLayer:
-    """Conversational router with prefix-stable prompt caching and two-tier memory."""
+    """Multi-agent conversational layer with parallel dispatch, schema repair, and memory."""
 
     def __init__(
         self,
@@ -76,10 +84,20 @@ class GE3SAIConversationalLayer:
         self._llm = llm
         self._pricing_config_path = pricing_config_path
         self._memory_store = memory_store
-        self._enable_memory_extraction = enable_memory_extraction and memory_store is not None
+        self._executor = PlannedCallExecutor(
+            registry=registry,
+            orchestrator=orchestrator,
+            llm=llm,
+            pricing_config_path=pricing_config_path,
+        )
         self._extractor = (
             MemoryExtractor(llm=llm, memory_store=memory_store)
-            if self._enable_memory_extraction and memory_store is not None
+            if enable_memory_extraction and memory_store is not None
+            else None
+        )
+        self._compactor = (
+            ThreadCompactor(llm=llm, memory_store=memory_store)
+            if enable_memory_extraction and memory_store is not None
             else None
         )
 
@@ -92,7 +110,8 @@ class GE3SAIConversationalLayer:
         )
 
         mode = decision.mode if decision.mode in _VALID_MODES else "direct_answer"
-        if mode != "invoke_agent" or not decision.agent_name:
+        planned_calls = decision.resolved_calls() if mode == "invoke_agent" else []
+        if not planned_calls:
             reply = decision.direct_reply or decision.reasoning
             resolved_mode = "clarify" if mode == "clarify" else "direct_answer"
             response = self._build_non_agent_response(
@@ -106,85 +125,85 @@ class GE3SAIConversationalLayer:
                 started=started,
                 warnings=ctx.warnings,
             )
-            await self._persist_assistant_and_extract(
+            await self._persist_assistant_and_housekeep(
                 ctx=ctx, caller_id=caller_id, reply=reply, mode=resolved_mode, response=response
             )
             return response
 
-        payload_dict, parse_err = self._parse_payload_json(decision.agent_payload_json)
-        if parse_err is not None:
-            reply = (
-                f"To run `{decision.agent_name}`, could you share structured details? ({parse_err})"
+        outcomes = await asyncio.gather(
+            *(
+                self._executor.execute_one(
+                    call,
+                    caller_id=caller_id,
+                    user_message=ctx.scrubbed_message,
+                    org_memory=self._format_memories(ctx.memories),
+                    thread_summary=self._format_thread_summary(ctx.compacted_summary),
+                    history=ctx.scrubbed_history,
+                )
+                for call in planned_calls
             )
-            response = self._build_non_agent_response(
-                ctx=ctx,
-                reply=reply,
-                mode="clarify",
-                reasoning=decision.reasoning,
-                usage=router_usage,
-                credits=router_credits,
-                prompt_version=prompt_ver,
-                started=started,
-                warnings=ctx.warnings,
-            )
-            await self._persist_assistant_and_extract(
-                ctx=ctx, caller_id=caller_id, reply=reply, mode="clarify", response=response
-            )
-            return response
+        )
+        runs, repair_usage, repair_credits, repairs, clarifications, call_warnings = (
+            self._aggregate_outcomes(outcomes)
+        )
+        combined_warnings = [*ctx.warnings, *call_warnings]
 
-        try:
-            agent_run = await self._orchestrator.invoke(
-                agent_name=decision.agent_name,
-                payload=payload_dict,
-                caller_id=f"ge3s_ai_conversational:{caller_id}",
-            )
-        except (AgentNotFoundError, ValidationFailedError) as exc:
-            reply = (
-                f"I need a bit more detail before running `{decision.agent_name}`: {exc.message}"
-            )
+        if not runs:
+            clarify_reply = "\n\n".join(clarifications) or decision.reasoning
             response = self._build_non_agent_response(
                 ctx=ctx,
-                reply=reply,
+                reply=clarify_reply,
                 mode="clarify",
                 reasoning=decision.reasoning,
-                usage=router_usage,
-                credits=router_credits,
+                usage=router_usage + repair_usage,
+                credits=round(router_credits + repair_credits, 4),
                 prompt_version=prompt_ver,
                 started=started,
-                warnings=[*ctx.warnings, exc.message],
+                warnings=combined_warnings,
+                schema_repairs=repairs,
             )
-            await self._persist_assistant_and_extract(
-                ctx=ctx, caller_id=caller_id, reply=reply, mode="clarify", response=response
+            await self._persist_assistant_and_housekeep(
+                ctx=ctx,
+                caller_id=caller_id,
+                reply=clarify_reply,
+                mode="clarify",
+                response=response,
             )
             return response
 
         synth_built = CONVERSATIONAL_SYNTHESIS_PROMPT.build(
-            dynamic_sections=self._synthesis_sections(ctx, agent_run)
+            dynamic_sections=self._synthesis_sections(ctx, runs, clarifications)
         )
         synth_res = await self._llm.generate_structured(
             system_prompt=synth_built.system_prompt,
             user_prompt=synth_built.user_prompt,
             response_model=_SynthesizedReply,
             tier="fast",
-            max_tokens=1024,
+            max_tokens=1536,
             temperature=0.0,
             enable_cache=synth_built.enable_cache,
         )
 
-        extra_usage = router_usage + synth_res.usage
-        total_usage = extra_usage + agent_run.telemetry.usage
+        extra_usage = router_usage + repair_usage + synth_res.usage
+        runs_usage = sum((r.telemetry.usage for r in runs), TokenUsage())
+        total_usage = extra_usage + runs_usage
         synth_credits = self._credits_for_usage(synth_res.model_id, synth_res.usage)
-        total_credits = round(router_credits + synth_credits + agent_run.telemetry.ai_credits, 4)
+        runs_credits = sum(r.telemetry.ai_credits for r in runs)
+        total_credits = round(router_credits + repair_credits + synth_credits + runs_credits, 4)
         elapsed = round((time.perf_counter() - started) * 1000, 2)
 
+        primary = runs[0]
         response = ChatResponse(
             reply=synth_res.parsed.reply,
             mode="invoke_agent",
             routing_reasoning=decision.reasoning,
             thread_id=ctx.thread_id,
-            invoked_agent=agent_run.agent_name,
-            tool_suite=agent_run.tool_suite,
-            agent_run=agent_run,
+            invoked_agent=primary.agent_name,
+            tool_suite=primary.tool_suite,
+            agent_run=primary,
+            agent_runs=runs,
+            schema_repairs=repairs,
+            thread_compacted=ctx.compacted_summary is not None,
             router_tokens=extra_usage.total_tokens,
             total_tokens=total_usage.total_tokens,
             cache_read_tokens=total_usage.cache_read_tokens,
@@ -193,15 +212,15 @@ class GE3SAIConversationalLayer:
             total_latency_ms=elapsed,
             memories_used=len(ctx.memories),
             prompt_version=prompt_ver,
-            warnings=[*ctx.warnings, *agent_run.warnings],
+            warnings=combined_warnings,
         )
-        await self._persist_assistant_and_extract(
+        await self._persist_assistant_and_housekeep(
             ctx=ctx,
             caller_id=caller_id,
             reply=response.reply,
             mode="invoke_agent",
             response=response,
-            agent_run_dict=agent_run.model_dump(mode="json"),
+            agent_runs_json=[r.model_dump(mode="json") for r in runs],
         )
         return response
 
@@ -211,12 +230,12 @@ class GE3SAIConversationalLayer:
         *,
         caller_id: str,
     ) -> AsyncIterator[dict[str, Any]]:
-        """Stream live stage updates, thread/memory metadata, agent output, and tokens."""
+        """Stream live stage updates, parallel agent results, and Markdown token deltas."""
         started = time.perf_counter()
         try:
             yield {
                 "event": "status",
-                "data": {"message": "Analysing request and selecting GE3S agent..."},
+                "data": {"message": "Analysing request and planning GE3S agent execution..."},
             }
             ctx = await self._prepare_context(request, caller_id=caller_id)
             if ctx.thread_id:
@@ -226,6 +245,7 @@ class GE3SAIConversationalLayer:
                         "thread_id": ctx.thread_id,
                         "title": ctx.thread_summary.title if ctx.thread_summary else "New chat",
                         "memories_used": len(ctx.memories),
+                        "thread_compacted": ctx.compacted_summary is not None,
                     },
                 }
 
@@ -233,6 +253,7 @@ class GE3SAIConversationalLayer:
                 ctx, template=CONVERSATIONAL_STREAM_ROUTER_PROMPT
             )
             mode = decision.mode if decision.mode in _VALID_MODES else "direct_answer"
+            planned_calls = decision.resolved_calls() if mode == "invoke_agent" else []
 
             if mode == "clarify":
                 clarify_reply = decision.direct_reply or decision.reasoning
@@ -253,15 +274,12 @@ class GE3SAIConversationalLayer:
                     warnings=ctx.warnings,
                 )
                 await self._persist_streamed_turn(
-                    ctx=ctx,
-                    caller_id=caller_id,
-                    reply=clarify_reply,
-                    done_data=done_evt["data"],
+                    ctx=ctx, caller_id=caller_id, reply=clarify_reply, done_data=done_evt["data"]
                 )
                 yield done_evt
                 return
 
-            if mode != "invoke_agent" or not decision.agent_name:
+            if not planned_calls:
                 async for event in self._stream_direct_answer(
                     ctx=ctx,
                     caller_id=caller_id,
@@ -274,9 +292,10 @@ class GE3SAIConversationalLayer:
                     yield event
                 return
 
-            async for event in self._stream_agent_invocation(
+            async for event in self._stream_parallel_invocations(
                 ctx=ctx,
                 decision=decision,
+                planned_calls=planned_calls,
                 caller_id=caller_id,
                 router_usage=router_usage,
                 router_credits=router_credits,
@@ -310,6 +329,7 @@ class GE3SAIConversationalLayer:
             cacheable_context=ctx.cacheable_catalog_block,
             dynamic_sections={
                 "org_memory": self._format_memories(ctx.memories),
+                "thread_summary": self._format_thread_summary(ctx.compacted_summary),
                 "conversation_history": ctx.scrubbed_history,
                 "user_input": ctx.scrubbed_message,
             },
@@ -351,49 +371,98 @@ class GE3SAIConversationalLayer:
             warnings=ctx.warnings,
         )
         await self._persist_streamed_turn(
-            ctx=ctx,
-            caller_id=caller_id,
-            reply="".join(parts),
-            done_data=done_evt["data"],
+            ctx=ctx, caller_id=caller_id, reply="".join(parts), done_data=done_evt["data"]
         )
         yield done_evt
 
-    async def _stream_agent_invocation(
+    async def _stream_parallel_invocations(
         self,
         *,
         ctx: _PreparedChat,
         decision: _RouterDecision,
+        planned_calls: list[_PlannedAgentCall],
         caller_id: str,
         router_usage: TokenUsage,
         router_credits: float,
         prompt_version: str,
         started: float,
     ) -> AsyncIterator[dict[str, Any]]:
-        agent_name = decision.agent_name or ""
+        planned_names = [c.agent_name for c in planned_calls]
         yield {
             "event": "routing",
             "data": {
                 "mode": "invoke_agent",
-                "agent_name": agent_name,
+                "agent_name": planned_names[0],
+                "planned_agents": planned_names,
                 "reasoning": decision.reasoning,
             },
         }
-        payload_dict, parse_err = self._parse_payload_json(decision.agent_payload_json)
-        if parse_err is not None:
-            clarify_msg = (
-                f"To run `{agent_name}`, could you share structured details? ({parse_err})"
+        status_msg = (
+            f"Running {planned_names[0]}..."
+            if len(planned_names) == 1
+            else f"Running {len(planned_names)} agents in parallel ({', '.join(planned_names)})..."
+        )
+        yield {"event": "status", "data": {"message": status_msg}}
+
+        org_mem = self._format_memories(ctx.memories)
+        t_summary = self._format_thread_summary(ctx.compacted_summary)
+        tasks = [
+            asyncio.create_task(
+                self._executor.execute_one(
+                    call,
+                    caller_id=caller_id,
+                    user_message=ctx.scrubbed_message,
+                    org_memory=org_mem,
+                    thread_summary=t_summary,
+                    history=ctx.scrubbed_history,
+                )
             )
+            for call in planned_calls
+        ]
+
+        outcomes: list[PlannedCallOutcome] = []
+        for completed in asyncio.as_completed(tasks):
+            outcome = await completed
+            outcomes.append(outcome)
+            if outcome.repaired and outcome.agent_run is not None:
+                yield {
+                    "event": "status",
+                    "data": {
+                        "message": f"Auto-repaired payload schema & verified {outcome.agent_name}"
+                    },
+                }
+            if outcome.agent_run is not None:
+                run_json = outcome.agent_run.model_dump(mode="json")
+                yield {
+                    "event": "agent_result",
+                    "data": {
+                        "invoked_agent": outcome.agent_run.agent_name,
+                        "tool_suite": outcome.agent_run.tool_suite,
+                        "agent_run": run_json,
+                        "repaired": outcome.repaired,
+                        "warnings": [*ctx.warnings, *outcome.agent_run.warnings],
+                    },
+                }
+
+        runs, repair_usage, repair_credits, repairs, clarifications, call_warnings = (
+            self._aggregate_outcomes(outcomes)
+        )
+        combined_warnings = [*ctx.warnings, *call_warnings]
+
+        if not runs:
+            clarify_msg = "\n\n".join(clarifications) or decision.reasoning
             yield {"event": "token", "data": {"delta": clarify_msg}}
             done_evt = self._done_event(
                 ctx=ctx,
                 mode="clarify",
                 reasoning=decision.reasoning,
-                router_tokens=router_usage.total_tokens,
-                total_usage=router_usage,
-                total_ai_credits=router_credits,
+                router_tokens=(router_usage + repair_usage).total_tokens,
+                total_usage=router_usage + repair_usage,
+                total_ai_credits=round(router_credits + repair_credits, 4),
                 prompt_version=prompt_version,
                 started=started,
-                warnings=ctx.warnings,
+                warnings=combined_warnings,
+                schema_repairs=repairs,
             )
             await self._persist_streamed_turn(
                 ctx=ctx, caller_id=caller_id, reply=clarify_msg, done_data=done_evt["data"]
@@ -401,48 +470,15 @@ class GE3SAIConversationalLayer:
             yield done_evt
             return
 
-        yield {"event": "status", "data": {"message": f"Running {agent_name}..."}}
-        try:
-            agent_run = await self._orchestrator.invoke(
-                agent_name=agent_name,
-                payload=payload_dict,
-                caller_id=f"ge3s_ai_conversational:{caller_id}",
-            )
-        except (AgentNotFoundError, ValidationFailedError) as exc:
-            clarify_msg = f"I need a bit more detail before running `{agent_name}`: {exc.message}"
-            yield {"event": "token", "data": {"delta": clarify_msg}}
-            done_evt = self._done_event(
-                ctx=ctx,
-                mode="clarify",
-                reasoning=decision.reasoning,
-                router_tokens=router_usage.total_tokens,
-                total_usage=router_usage,
-                total_ai_credits=router_credits,
-                prompt_version=prompt_version,
-                started=started,
-                warnings=[*ctx.warnings, exc.message],
-            )
-            await self._persist_streamed_turn(
-                ctx=ctx, caller_id=caller_id, reply=clarify_msg, done_data=done_evt["data"]
-            )
-            yield done_evt
-            return
-
-        combined_warnings = [*ctx.warnings, *agent_run.warnings]
-        agent_run_json = agent_run.model_dump(mode="json")
-        yield {
-            "event": "agent_result",
-            "data": {
-                "invoked_agent": agent_run.agent_name,
-                "tool_suite": agent_run.tool_suite,
-                "agent_run": agent_run_json,
-                "warnings": combined_warnings,
-            },
-        }
-        yield {"event": "status", "data": {"message": "Streaming verified summary..."}}
+        synth_label = (
+            "Streaming verified summary..."
+            if len(runs) == 1
+            else f"Synthesizing {len(runs)} verified agent results..."
+        )
+        yield {"event": "status", "data": {"message": synth_label}}
 
         synth_built = CONVERSATIONAL_SYNTHESIS_STREAM_PROMPT.build(
-            dynamic_sections=self._synthesis_sections(ctx, agent_run)
+            dynamic_sections=self._synthesis_sections(ctx, runs, clarifications)
         )
         synth_usage, synth_credits = TokenUsage(), 0.0
         parts: list[str] = []
@@ -451,7 +487,7 @@ class GE3SAIConversationalLayer:
             user_prompt=synth_built.user_prompt,
             enable_cache=synth_built.enable_cache,
             tier="fast",
-            max_tokens=1024,
+            max_tokens=1536,
             temperature=0.0,
         ):
             if chunk.delta:
@@ -462,30 +498,34 @@ class GE3SAIConversationalLayer:
                 model_id = chunk.model_id or self._llm.resolve_model("fast")
                 synth_credits = self._credits_for_usage(model_id, chunk.usage)
 
-        extra_usage = router_usage + synth_usage
-        total_usage = extra_usage + agent_run.telemetry.usage
-        total_credits = round(
-            router_credits + synth_credits + agent_run.telemetry.ai_credits, 4
-        )
+        extra_usage = router_usage + repair_usage + synth_usage
+        runs_usage = sum((r.telemetry.usage for r in runs), TokenUsage())
+        total_usage = extra_usage + runs_usage
+        runs_credits = sum(r.telemetry.ai_credits for r in runs)
+        total_credits = round(router_credits + repair_credits + synth_credits + runs_credits, 4)
+
+        primary = runs[0]
         done_evt = self._done_event(
             ctx=ctx,
             mode="invoke_agent",
             reasoning=decision.reasoning,
-            invoked_agent=agent_run.agent_name,
-            tool_suite=agent_run.tool_suite,
+            invoked_agent=primary.agent_name,
+            tool_suite=primary.tool_suite,
+            invoked_agents=[r.agent_name for r in runs],
             router_tokens=extra_usage.total_tokens,
             total_usage=total_usage,
             total_ai_credits=total_credits,
             prompt_version=prompt_version,
             started=started,
             warnings=combined_warnings,
+            schema_repairs=repairs,
         )
         await self._persist_streamed_turn(
             ctx=ctx,
             caller_id=caller_id,
             reply="".join(parts),
             done_data=done_evt["data"],
-            agent_run_dict=agent_run_json,
+            agent_runs_json=[r.model_dump(mode="json") for r in runs],
         )
         yield done_evt
 
@@ -493,21 +533,29 @@ class GE3SAIConversationalLayer:
         self, request: ChatRequest, *, caller_id: str
     ) -> _PreparedChat:
         scrubbed_message, redactions = scrub_pii(request.message)
-        raw_history = [m.model_dump() for m in request.history[-10:]]
+        raw_history = [m.model_dump() for m in request.history[-SLIDING_WINDOW_MESSAGES:]]
         thread_id = request.thread_id
         thread_summary: ChatThreadSummary | None = None
+        compacted_summary: ThreadSummaryRecord | None = None
         memories: list[MemoryRecord] = []
 
         if self._memory_store is not None:
-            if thread_id and not raw_history:
+            if thread_id:
                 existing_thread = await self._memory_store.get_thread(
                     namespace=caller_id, thread_id=thread_id
                 )
                 if existing_thread is not None:
-                    raw_history = [
-                        {"role": m.role, "content": m.content}
-                        for m in existing_thread.messages[-10:]
-                    ]
+                    compacted_summary = existing_thread.summary
+                    if not raw_history:
+                        window = (
+                            SLIDING_WINDOW_MESSAGES
+                            if compacted_summary is not None
+                            else 10
+                        )
+                        raw_history = [
+                            {"role": m.role, "content": m.content}
+                            for m in existing_thread.messages[-window:]
+                        ]
             thread_id = thread_id or str(uuid.uuid4())
             if request.use_memory:
                 memories = await self._memory_store.retrieve_relevant_memories(
@@ -534,6 +582,7 @@ class GE3SAIConversationalLayer:
         return _PreparedChat(
             thread_id=thread_id,
             thread_summary=thread_summary,
+            compacted_summary=compacted_summary,
             scrubbed_message=scrubbed_message,
             scrubbed_history=scrubbed_history,
             cacheable_catalog_block=cacheable_catalog_block,
@@ -550,6 +599,7 @@ class GE3SAIConversationalLayer:
             cacheable_context=ctx.cacheable_catalog_block,
             dynamic_sections={
                 "org_memory": self._format_memories(ctx.memories),
+                "thread_summary": self._format_thread_summary(ctx.compacted_summary),
                 "preferred_agent": ctx.preferred_agent,
                 "conversation_history": ctx.scrubbed_history,
                 "user_input": ctx.scrubbed_message,
@@ -569,7 +619,31 @@ class GE3SAIConversationalLayer:
         version_tag = f"{built.prompt_id}@{built.version}:{built.prefix_hash}"
         return router_res.parsed, router_res.usage, credits, version_tag
 
-    async def _persist_assistant_and_extract(
+    @staticmethod
+    def _aggregate_outcomes(
+        outcomes: list[PlannedCallOutcome],
+    ) -> tuple[list[RunEnvelope], TokenUsage, float, int, list[str], list[str]]:
+        runs: list[RunEnvelope] = []
+        repair_usage = TokenUsage()
+        repair_credits = 0.0
+        repairs = 0
+        clarifications: list[str] = []
+        warnings: list[str] = []
+        for out in outcomes:
+            repair_usage = repair_usage + out.repair_usage
+            repair_credits += out.repair_credits
+            if out.repaired:
+                repairs += 1
+            if out.agent_run is not None:
+                runs.append(out.agent_run)
+                warnings.extend(out.agent_run.warnings)
+            elif out.clarifying_question:
+                clarifications.append(out.clarifying_question)
+            if out.warning:
+                warnings.append(out.warning)
+        return runs, repair_usage, round(repair_credits, 4), repairs, clarifications, warnings
+
+    async def _persist_assistant_and_housekeep(
         self,
         *,
         ctx: _PreparedChat,
@@ -577,10 +651,11 @@ class GE3SAIConversationalLayer:
         reply: str,
         mode: str,
         response: ChatResponse,
-        agent_run_dict: dict[str, Any] | None = None,
+        agent_runs_json: list[dict[str, Any]] | None = None,
     ) -> None:
         if self._memory_store is None or not ctx.thread_id:
             return
+        runs_list = agent_runs_json or []
         await self._memory_store.append_message(
             namespace=caller_id,
             message=ThreadMessageRecord(
@@ -594,7 +669,9 @@ class GE3SAIConversationalLayer:
                 routing_reasoning=response.routing_reasoning,
                 invoked_agent=response.invoked_agent,
                 tool_suite=response.tool_suite,
-                agent_run=agent_run_dict,
+                agent_run=runs_list[0] if runs_list else None,
+                agent_runs=runs_list,
+                schema_repairs=response.schema_repairs,
                 total_tokens=response.total_tokens,
                 cache_read_tokens=response.cache_read_tokens,
                 total_ai_credits=response.total_ai_credits,
@@ -602,12 +679,12 @@ class GE3SAIConversationalLayer:
                 warnings=response.warnings,
             ),
         )
-        self._schedule_memory_extraction(
+        self._schedule_background_housekeeping(
             ctx=ctx,
             caller_id=caller_id,
             reply=reply,
             invoked_agent=response.invoked_agent,
-            agent_output=agent_run_dict.get("output") if agent_run_dict else None,
+            agent_runs_json=runs_list,
         )
 
     async def _persist_streamed_turn(
@@ -617,11 +694,11 @@ class GE3SAIConversationalLayer:
         caller_id: str,
         reply: str,
         done_data: dict[str, Any],
-        agent_run_dict: dict[str, Any] | None = None,
+        agent_runs_json: list[dict[str, Any]] | None = None,
     ) -> None:
         if self._memory_store is None or not ctx.thread_id:
             return
-        mode = done_data.get("mode", "direct_answer")
+        runs_list = agent_runs_json or []
         await self._memory_store.append_message(
             namespace=caller_id,
             message=ThreadMessageRecord(
@@ -629,11 +706,13 @@ class GE3SAIConversationalLayer:
                 thread_id=ctx.thread_id,
                 role="assistant",
                 content=reply,
-                mode=mode,
+                mode=done_data.get("mode", "direct_answer"),
                 routing_reasoning=done_data.get("routing_reasoning"),
                 invoked_agent=done_data.get("invoked_agent"),
                 tool_suite=done_data.get("tool_suite"),
-                agent_run=agent_run_dict,
+                agent_run=runs_list[0] if runs_list else None,
+                agent_runs=runs_list,
+                schema_repairs=int(done_data.get("schema_repairs", 0) or 0),
                 total_tokens=done_data.get("total_tokens"),
                 cache_read_tokens=done_data.get("cache_read_tokens"),
                 total_ai_credits=done_data.get("total_ai_credits"),
@@ -641,37 +720,53 @@ class GE3SAIConversationalLayer:
                 warnings=done_data.get("warnings", []),
             ),
         )
-        self._schedule_memory_extraction(
+        self._schedule_background_housekeeping(
             ctx=ctx,
             caller_id=caller_id,
             reply=reply,
             invoked_agent=done_data.get("invoked_agent"),
-            agent_output=agent_run_dict.get("output") if agent_run_dict else None,
+            agent_runs_json=runs_list,
         )
 
-    def _schedule_memory_extraction(
+    def _schedule_background_housekeeping(
         self,
         *,
         ctx: _PreparedChat,
         caller_id: str,
         reply: str,
         invoked_agent: str | None,
-        agent_output: dict[str, Any] | None,
+        agent_runs_json: list[dict[str, Any]],
     ) -> None:
-        if self._extractor is None or not ctx.use_memory:
-            return
-        task = asyncio.create_task(
-            self._extractor.extract_and_store(
-                namespace=caller_id,
-                thread_id=ctx.thread_id,
-                user_message=ctx.scrubbed_message,
-                assistant_reply=reply,
-                invoked_agent=invoked_agent,
-                agent_output=agent_output,
+        if self._extractor is not None and ctx.use_memory:
+            compact_results = [
+                {
+                    "agent_name": r.get("agent_name"),
+                    "tool_suite": r.get("tool_suite"),
+                    "output": r.get("output"),
+                }
+                for r in agent_runs_json
+            ]
+            mem_task = asyncio.create_task(
+                self._extractor.extract_and_store(
+                    namespace=caller_id,
+                    thread_id=ctx.thread_id,
+                    user_message=ctx.scrubbed_message,
+                    assistant_reply=reply,
+                    invoked_agent=invoked_agent,
+                    agent_results=compact_results or None,
+                )
             )
-        )
-        _BACKGROUND_TASKS.add(task)
-        task.add_done_callback(_BACKGROUND_TASKS.discard)
+            _BACKGROUND_TASKS.add(mem_task)
+            mem_task.add_done_callback(_BACKGROUND_TASKS.discard)
+
+        if self._compactor is not None and ctx.thread_id:
+            compact_task = asyncio.create_task(
+                self._compactor.compact_if_needed(
+                    namespace=caller_id, thread_id=ctx.thread_id
+                )
+            )
+            _BACKGROUND_TASKS.add(compact_task)
+            compact_task.add_done_callback(_BACKGROUND_TASKS.discard)
 
     def _credits_for_usage(self, model_id: str, usage: TokenUsage) -> float:
         cost = estimate_cost_usd(model_id, usage, config_path=self._pricing_config_path)
@@ -691,15 +786,34 @@ class GE3SAIConversationalLayer:
             for m in memories
         ]
 
+    @staticmethod
+    def _format_thread_summary(summary: ThreadSummaryRecord | None) -> dict[str, Any] | None:
+        if summary is None:
+            return None
+        return summary.model_dump(exclude={"updated_at"})
+
     @classmethod
-    def _synthesis_sections(cls, ctx: _PreparedChat, agent_run: Any) -> dict[str, Any]:
+    def _synthesis_sections(
+        cls,
+        ctx: _PreparedChat,
+        runs: list[RunEnvelope],
+        partial_clarifications: list[str],
+    ) -> dict[str, Any]:
         return {
             "org_memory": cls._format_memories(ctx.memories),
+            "thread_summary": cls._format_thread_summary(ctx.compacted_summary),
             "user_input": ctx.scrubbed_message,
-            "invoked_agent": agent_run.agent_name,
-            "tool_suite": agent_run.tool_suite,
-            "agent_output": agent_run.output,
-            "agent_warnings": agent_run.warnings,
+            "agent_results": [
+                {
+                    "invoked_agent": r.agent_name,
+                    "tool_suite": r.tool_suite,
+                    "output": r.output,
+                    "warnings": r.warnings,
+                }
+                for r in runs
+            ],
+            "agent_warnings": [w for r in runs for w in r.warnings],
+            "partial_followups_needed": partial_clarifications or None,
         }
 
     @staticmethod
@@ -714,6 +828,7 @@ class GE3SAIConversationalLayer:
         prompt_version: str,
         started: float,
         warnings: list[str],
+        schema_repairs: int = 0,
     ) -> ChatResponse:
         elapsed = round((time.perf_counter() - started) * 1000, 2)
         return ChatResponse(
@@ -721,6 +836,8 @@ class GE3SAIConversationalLayer:
             mode="clarify" if mode == "clarify" else "direct_answer",
             routing_reasoning=reasoning,
             thread_id=ctx.thread_id,
+            schema_repairs=schema_repairs,
+            thread_compacted=ctx.compacted_summary is not None,
             router_tokens=usage.total_tokens,
             total_tokens=usage.total_tokens,
             cache_read_tokens=usage.cache_read_tokens,
@@ -746,6 +863,8 @@ class GE3SAIConversationalLayer:
         warnings: list[str],
         invoked_agent: str | None = None,
         tool_suite: str | None = None,
+        invoked_agents: list[str] | None = None,
+        schema_repairs: int = 0,
     ) -> dict[str, Any]:
         elapsed = round((time.perf_counter() - started) * 1000, 2)
         return {
@@ -755,7 +874,10 @@ class GE3SAIConversationalLayer:
                 "mode": mode,
                 "routing_reasoning": reasoning,
                 "invoked_agent": invoked_agent,
+                "invoked_agents": invoked_agents or ([invoked_agent] if invoked_agent else []),
                 "tool_suite": tool_suite,
+                "schema_repairs": schema_repairs,
+                "thread_compacted": ctx.compacted_summary is not None,
                 "router_tokens": router_tokens,
                 "total_tokens": total_usage.total_tokens,
                 "cache_read_tokens": total_usage.cache_read_tokens,
@@ -785,15 +907,3 @@ class GE3SAIConversationalLayer:
             }
             for s in specs
         ]
-
-    @staticmethod
-    def _parse_payload_json(raw: str | None) -> tuple[dict[str, Any], str | None]:
-        if not raw or not raw.strip():
-            return {}, "Missing structured input payload."
-        try:
-            parsed = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            return {}, f"Could not parse structured parameters ({exc.msg})."
-        if not isinstance(parsed, dict):
-            return {}, "Payload must be a JSON object."
-        return parsed, None
