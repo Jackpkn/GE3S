@@ -1,4 +1,4 @@
-"""Reusable JSON-schema dereferencing and structured text extraction helpers."""
+"""Reusable JSON-schema normalization and structured text extraction helpers."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 
 def deref_json_schema(node: Any, defs: dict[str, Any]) -> Any:
-    """Inline Pydantic $defs/$ref entries for broad provider tool-schema compatibility."""
+    """Inline Pydantic $defs/$ref and simplify nullable anyOf for Bedrock compatibility."""
     if isinstance(node, list):
         return [deref_json_schema(item, defs) for item in node]
     if not isinstance(node, dict):
@@ -19,11 +19,20 @@ def deref_json_schema(node: Any, defs: dict[str, Any]) -> Any:
         resolved = defs.get(ref_name, {})
         merged = {k: v for k, v in node.items() if k != "$ref"}
         return deref_json_schema({**resolved, **merged}, defs)
+
+    # Simplify Pydantic's `anyOf: [<schema>, {"type": "null"}]` into `<schema>`
+    any_of = node.get("anyOf")
+    if isinstance(any_of, list) and len(any_of) == 2:
+        non_null = [item for item in any_of if item != {"type": "null"}]
+        if len(non_null) == 1 and isinstance(non_null[0], dict):
+            merged = {k: v for k, v in node.items() if k not in ("anyOf", "default")}
+            return deref_json_schema({**non_null[0], **merged}, defs)
+
     return {k: deref_json_schema(v, defs) for k, v in node.items() if k != "$defs"}
 
 
 def build_inlined_schema(response_model: type[BaseModel]) -> dict[str, Any]:
-    """Generate a self-contained JSON Schema dictionary for a Pydantic model."""
+    """Generate a clean, self-contained JSON Schema dictionary for a Pydantic model."""
     raw = response_model.model_json_schema()
     return deref_json_schema(raw, raw.get("$defs", {}))
 

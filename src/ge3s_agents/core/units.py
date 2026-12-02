@@ -76,6 +76,11 @@ def canonical_unit(unit: str) -> str:
     return _UNIT_ALIASES.get(cleaned, cleaned)
 
 
+def is_known_unit(unit: str) -> bool:
+    """Return True if the unit maps to a supported physical conversion dimension."""
+    return canonical_unit(unit) in _TO_BASE
+
+
 def convert_unit(value: float, from_unit: str, to_unit: str) -> tuple[float, float, str] | None:
     """Convert value between physically compatible units.
 
