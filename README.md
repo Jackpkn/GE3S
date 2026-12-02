@@ -19,6 +19,8 @@ Production orchestration service and complete **10-agent suite across all 5 tool
 
 ## Quickstart
 
+### 1. Start the FastAPI Agent Backend
+
 ```bash
 cp .env.example .env
 # Set AWS_BEARER_TOKEN_BEDROCK (for Bedrock) or ANTHROPIC_API_KEY + GE3S_LLM_PROVIDER=anthropic
@@ -27,6 +29,17 @@ uv run ge3s-agents
 ```
 
 Open `http://localhost:8000/docs` (use `X-API-Key: dev-ge3s-local-key` locally) or `http://localhost:8000/api/v1/health`.
+
+### 2. Start the Next.js GE³S AI Console (`web/`)
+
+```bash
+cd web
+cp .env.example .env.local
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000` to talk directly to **GE³S AI** (conversational layer routing to all 10 task-specific agents), test agents interactively, run the gated **SDM → GHG** pipeline, and inspect live AI credit telemetry.
 
 ## Docker
 

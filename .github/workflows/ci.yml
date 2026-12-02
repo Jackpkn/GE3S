@@ -29,3 +29,31 @@ jobs:
 
       - name: Run unit and API test suite
         run: uv run pytest -v
+
+  web-lint-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and lint web app
+        run: pnpm exec tsc --noEmit && pnpm run lint
+
+      - name: Build Next.js production bundle
+        run: pnpm run build
