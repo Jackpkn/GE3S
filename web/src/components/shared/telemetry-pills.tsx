@@ -71,7 +71,7 @@ export function TelemetryPills({
       {schemaRepairs > 0 && (
         <Badge
           variant="outline"
-          className="gap-1 border-sky-200 bg-sky-50/80 text-sky-800"
+          className="gap-1 border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
         >
           <Wrench className="size-3" />
           {schemaRepairs} schema repaired
@@ -91,21 +91,24 @@ export function TelemetryPills({
       {typeof cacheReadTokens === "number" && cacheReadTokens > 0 && (
         <Badge
           variant="outline"
-          className="gap-1 border-emerald-200 bg-emerald-50/70 text-emerald-800"
+          className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
         >
           <Zap className="size-3" />
           {cacheReadTokens.toLocaleString()} cached
         </Badge>
       )}
       {typeof memoriesUsed === "number" && memoriesUsed > 0 && (
-        <Badge variant="outline" className="gap-1 border-teal-200 bg-teal-50/70 text-teal-800">
+        <Badge
+          variant="outline"
+          className="gap-1 border-teal-500/30 bg-teal-500/10 text-teal-700 dark:text-teal-300"
+        >
           <Brain className="size-3" />
           {memoriesUsed} mem
         </Badge>
       )}
       {typeof aiCredits === "number" && (
         <Badge variant="outline" className="gap-1 text-muted-foreground">
-          <Coins className="size-3 text-emerald-700" />
+          <Coins className="size-3 text-primary" />
           {aiCredits.toFixed(3)} cr
         </Badge>
       )}
@@ -116,13 +119,19 @@ export function TelemetryPills({
         </Badge>
       )}
       {typeof piiRedactions === "number" && piiRedactions > 0 && (
-        <Badge variant="outline" className="gap-1 border-amber-300 bg-amber-50 text-amber-800">
+        <Badge
+          variant="outline"
+          className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+        >
           <ShieldCheck className="size-3" />
           {piiRedactions} PII scrubbed
         </Badge>
       )}
       {warningsCount > 0 && (
-        <Badge variant="outline" className="gap-1 border-amber-300 bg-amber-50 text-amber-800">
+        <Badge
+          variant="outline"
+          className="gap-1 border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+        >
           <ShieldAlert className="size-3" />
           {warningsCount} warning{warningsCount > 1 ? "s" : ""}
         </Badge>

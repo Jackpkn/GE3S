@@ -3,11 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatView } from "@/components/chat/chat-view";
 import { AppSidebar } from "@/components/layout/app-sidebar";
+import { DeveloperConsole } from "@/components/layout/developer-console";
 import { TopNav } from "@/components/layout/top-nav";
 import { MemoryPanel } from "@/components/memory/memory-panel";
-import { CreditsTelemetryView } from "@/components/telemetry/credits-telemetry-view";
-import { AgentWorkbench } from "@/components/workbench/agent-workbench";
-import { PipelineView } from "@/components/workbench/pipeline-view";
 import type {
   AgentSpec,
   ChatThreadDetail,
@@ -50,6 +48,7 @@ export function WorkspaceShell() {
   const [offline, setOffline] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [activeSection, setActiveSection] = useState<WorkspaceSection>("chat");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -61,6 +60,30 @@ export function WorkspaceShell() {
   const [loadingThread, setLoadingThread] = useState(false);
   const threadLoadSeqRef = useRef(0);
   const memoryRefreshTimerRef = useRef<number | null>(null);
+
+  const applyTheme = useCallback((next: "dark" | "light") => {
+    setTheme(next);
+    document.documentElement.classList.toggle("dark", next === "dark");
+    try {
+      window.localStorage.setItem("ge3s-theme", next);
+    } catch {
+      // Ignore storage access errors in private browsing
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("ge3s-theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.classList.toggle("dark", saved === "dark");
+        if (saved === "light") {
+          Promise.resolve().then(() => setTheme("light"));
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
 
   const fetchLiveSnapshot = useCallback(async () => {
     const [hRes, aRes, cRes, rRes, tRes, mRes] = await Promise.all([
@@ -219,8 +242,13 @@ export function WorkspaceShell() {
     ? (threads.find((t) => t.thread_id === activeThreadId)?.title ?? null)
     : null;
 
+  const isDevSection =
+    activeSection === "workbench" ||
+    activeSection === "pipeline" ||
+    activeSection === "telemetry";
+
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-background text-foreground">
       <AppSidebar
         activeSection={activeSection}
         onSelectSection={setActiveSection}
@@ -229,12 +257,13 @@ export function WorkspaceShell() {
         onSelectThread={handleSelectThread}
         onNewChat={handleNewChat}
         onDeleteThread={handleDeleteThread}
-        agentsCount={agents.length}
         memoryCount={memories.length}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        theme={theme}
+        onToggleTheme={() => applyTheme(theme === "dark" ? "light" : "dark")}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -248,9 +277,9 @@ export function WorkspaceShell() {
         />
 
         {offline && (
-          <div className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-center text-xs text-amber-900">
+          <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-center text-xs text-amber-700 dark:text-amber-300">
             Backend service is offline. Start it with{" "}
-            <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
+            <code className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono">
               uv run ge3s-agents
             </code>{" "}
             to enable live responses.
@@ -276,23 +305,18 @@ export function WorkspaceShell() {
         ) : (
           <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
             <div className="mx-auto w-full max-w-6xl">
-              {activeSection === "workbench" && (
-                <AgentWorkbench agents={agents} onRunComplete={loadLiveState} />
+              {activeSection === "memory" && (
+                <MemoryPanel memories={memories} onChanged={loadLiveState} />
               )}
 
-              {activeSection === "pipeline" && <PipelineView onRunComplete={loadLiveState} />}
-
-              {activeSection === "telemetry" && (
-                <CreditsTelemetryView
+              {isDevSection && (
+                <DeveloperConsole
+                  agents={agents}
                   credits={credits}
                   runs={runs}
                   onRefresh={loadLiveState}
                   refreshing={refreshing}
                 />
-              )}
-
-              {activeSection === "memory" && (
-                <MemoryPanel memories={memories} onChanged={loadLiveState} />
               )}
             </div>
           </main>

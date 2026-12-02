@@ -2,20 +2,19 @@
 
 import { useState } from "react";
 import {
-  BarChart3,
-  Bot,
   BookMarked,
   Leaf,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
+  SlidersHorizontal,
   SquarePen,
+  Sun,
   Trash2,
-  Workflow,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { ChatThreadSummary, WorkspaceSection } from "@/lib/ge3s-types";
 
 interface AppSidebarProps {
@@ -26,30 +25,13 @@ interface AppSidebarProps {
   onSelectThread: (threadId: string) => void;
   onNewChat: () => void;
   onDeleteThread: (threadId: string) => void;
-  agentsCount: number;
   memoryCount: number;
   collapsed: boolean;
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
-}
-
-const SUITE_SHORT: Record<string, string> = {
-  "GHG Accounting": "GHG",
-  "Sustainability Data Management": "SDM",
-  "Climate Risk": "Climate",
-  "ESG Rating": "ESG",
-  "Sustainable Materials": "Materials",
-};
-
-function formatShortTime(iso: string): string {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 60_000) return "Now";
-  const mins = Math.floor(diffMs / 60_000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 }
 
 export function AppSidebar({
@@ -60,34 +42,25 @@ export function AppSidebar({
   onSelectThread,
   onNewChat,
   onDeleteThread,
-  agentsCount,
   memoryCount,
   collapsed,
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  theme,
+  onToggleTheme,
 }: AppSidebarProps) {
+  const [searchOpen, setSearchOpen] = useState(false);
   const [filter, setFilter] = useState("");
 
   const filteredThreads = filter.trim()
-    ? threads.filter(
-        (t) =>
-          t.title.toLowerCase().includes(filter.trim().toLowerCase()) ||
-          t.tool_suites.some((s) => s.toLowerCase().includes(filter.trim().toLowerCase())),
-      )
+    ? threads.filter((t) => t.title.toLowerCase().includes(filter.trim().toLowerCase()))
     : threads;
 
-  const navItems: Array<{
-    id: WorkspaceSection;
-    label: string;
-    icon: typeof Bot;
-    count?: number;
-  }> = [
-    { id: "workbench", label: "Agents", icon: Bot, count: agentsCount || 10 },
-    { id: "pipeline", label: "Data Pipeline", icon: Workflow },
-    { id: "memory", label: "Memory", icon: BookMarked, count: memoryCount || undefined },
-    { id: "telemetry", label: "Usage & Audit", icon: BarChart3 },
-  ];
+  const isDevSection =
+    activeSection === "workbench" ||
+    activeSection === "pipeline" ||
+    activeSection === "telemetry";
 
   const renderContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
@@ -103,34 +76,51 @@ export function AppSidebar({
               onNewChat();
               onCloseMobile();
             }}
-            className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-85"
+            className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-80"
           >
-            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Leaf className="size-3.5" />
-            </div>
-            <span className="font-heading text-[15px] font-bold tracking-tight text-foreground">
+            <Leaf className="size-4 text-primary" />
+            <span className="font-heading text-[15px] font-semibold tracking-tight text-foreground">
               GE<sup className="text-[10px]">3</sup>S
             </span>
           </button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={mobileOpen ? onCloseMobile : onToggleCollapse}
-          className="size-8 p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
-          title={isCompact ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
-        >
-          {mobileOpen ? (
-            <X className="size-4" />
-          ) : isCompact ? (
-            <PanelLeftOpen className="size-4" />
-          ) : (
-            <PanelLeftClose className="size-4" />
+
+        <div className="flex items-center gap-0.5">
+          {!isCompact && !mobileOpen && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchOpen((prev) => !prev);
+                if (searchOpen) setFilter("");
+              }}
+              className="size-8 p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+              title="Search conversations"
+              aria-label="Search conversations"
+            >
+              <Search className="size-4" />
+            </Button>
           )}
-        </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={mobileOpen ? onCloseMobile : onToggleCollapse}
+            className="size-8 p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            title={isCompact ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
+            aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {mobileOpen ? (
+              <X className="size-4" />
+            ) : isCompact ? (
+              <PanelLeftOpen className="size-4" />
+            ) : (
+              <PanelLeftClose className="size-4" />
+            )}
+          </Button>
+        </div>
       </div>
 
-      <div className="px-2.5 pt-1 pb-2">
+      <div className="space-y-0.5 px-2 pt-1 pb-2">
         <button
           type="button"
           onClick={() => {
@@ -138,73 +128,73 @@ export function AppSidebar({
             onCloseMobile();
           }}
           title="New chat"
-          className={`flex h-9 w-full items-center gap-2 rounded-xl border border-sidebar-border bg-card text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/30 hover:bg-card/80 ${
-            isCompact ? "justify-center px-0" : "px-3"
+          className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-foreground/90 transition-colors hover:bg-sidebar-accent ${
+            isCompact ? "justify-center px-0" : ""
           }`}
         >
-          <SquarePen className="size-3.5 shrink-0 text-primary" />
+          <SquarePen className="size-4 shrink-0 text-muted-foreground" />
           {!isCompact && <span>New chat</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onSelectSection("memory");
+            onCloseMobile();
+          }}
+          title="Memory"
+          className={`flex h-9 w-full items-center rounded-lg px-2.5 text-[13px] transition-colors ${
+            isCompact ? "justify-center px-0" : "justify-between"
+          } ${
+            activeSection === "memory"
+              ? "bg-sidebar-accent font-medium text-foreground"
+              : "text-foreground/80 hover:bg-sidebar-accent"
+          }`}
+        >
+          <span className="flex items-center gap-2.5">
+            <BookMarked className="size-4 shrink-0 text-muted-foreground" />
+            {!isCompact && <span>Memory</span>}
+          </span>
+          {!isCompact && memoryCount > 0 && (
+            <span className="text-[11px] text-muted-foreground">{memoryCount}</span>
+          )}
         </button>
       </div>
 
-      <nav className="space-y-0.5 px-2 pb-3" aria-label="Workspace tools">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeSection === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                onSelectSection(item.id);
-                onCloseMobile();
-              }}
-              title={isCompact ? item.label : undefined}
-              className={`flex w-full items-center rounded-lg px-2.5 py-2 text-[13px] transition-colors ${
-                isCompact ? "justify-center" : "justify-between"
-              } ${
-                active
-                  ? "bg-sidebar-accent font-medium text-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground"
-              }`}
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <Icon className={`size-4 shrink-0 ${active ? "text-primary" : ""}`} />
-                {!isCompact && <span className="truncate">{item.label}</span>}
-              </span>
-              {!isCompact && typeof item.count === "number" && (
-                <span className="text-[11px] text-muted-foreground">{item.count}</span>
-              )}
-            </button>
-          );
-        })}
-      </nav>
-
-      {!isCompact && (
-        <div className="flex min-h-0 flex-1 flex-col border-t border-sidebar-border/80 px-2.5 pt-3 pb-3">
-          <div className="mb-2 flex items-center justify-between px-1.5">
-            <span className="text-[11px] font-medium text-muted-foreground">Recents</span>
-            {threads.length > 0 && (
-              <span className="text-[11px] text-muted-foreground/70">{threads.length}</span>
+      {!isCompact && searchOpen && (
+        <div className="px-2.5 pb-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
+            <input
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              placeholder="Search recents..."
+              autoFocus
+              className="h-8 w-full rounded-lg border border-sidebar-border bg-card/70 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/40 focus:outline-none"
+            />
+            {filter && (
+              <button
+                type="button"
+                onClick={() => setFilter("")}
+                className="absolute top-2 right-2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
             )}
           </div>
+        </div>
+      )}
 
-          {threads.length > 4 && (
-            <div className="relative mb-2">
-              <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground/70" />
-              <Input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="Search chats..."
-                className="h-7.5 rounded-lg border-sidebar-border bg-card/80 pl-8 text-xs shadow-none"
-              />
-            </div>
-          )}
+      {!isCompact ? (
+        <div className="flex min-h-0 flex-1 flex-col px-2 pt-3 pb-2">
+          <div className="mb-1.5 px-2.5 text-[11px] font-medium text-muted-foreground/75">
+            Recents
+          </div>
 
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
             {filteredThreads.length === 0 ? (
-              <p className="px-2 py-6 text-center text-xs text-muted-foreground/75">
-                {threads.length === 0 ? "Your conversations appear here" : "No matches"}
+              <p className="px-2.5 py-4 text-xs text-muted-foreground/60">
+                {threads.length === 0 ? "No conversations yet" : "No matches"}
               </p>
             ) : (
               filteredThreads.map((thread) => {
@@ -215,7 +205,7 @@ export function AppSidebar({
                     className={`group relative rounded-lg transition-colors ${
                       isSelected
                         ? "bg-sidebar-accent text-foreground"
-                        : "text-foreground/80 hover:bg-sidebar-accent/60"
+                        : "text-sidebar-foreground/85 hover:bg-sidebar-accent/70 hover:text-foreground"
                     }`}
                   >
                     <button
@@ -224,32 +214,13 @@ export function AppSidebar({
                         onSelectThread(thread.thread_id);
                         onCloseMobile();
                       }}
-                      className="w-full px-2.5 py-2 pr-8 text-left"
+                      className="flex h-9 w-full items-center px-2.5 pr-8 text-left"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`truncate text-[13px] ${
-                            isSelected ? "font-medium text-foreground" : ""
-                          }`}
-                        >
-                          {thread.title}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-muted-foreground/75">
-                          {formatShortTime(thread.updated_at)}
-                        </span>
-                      </div>
-                      {thread.tool_suites.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {thread.tool_suites.slice(0, 3).map((suite) => (
-                            <span
-                              key={suite}
-                              className="rounded bg-background/80 px-1.5 py-0.5 text-[10px] text-muted-foreground"
-                            >
-                              {SUITE_SHORT[suite] ?? suite}
-                            </span>
-                          ))}
-                        </div>
-                      )}
+                      <span
+                        className={`truncate text-[13px] ${isSelected ? "font-medium" : ""}`}
+                      >
+                        {thread.title}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -257,7 +228,7 @@ export function AppSidebar({
                         e.stopPropagation();
                         onDeleteThread(thread.thread_id);
                       }}
-                      className="absolute top-2 right-1.5 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                      className="absolute top-1.5 right-1.5 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/15 hover:text-destructive group-hover:opacity-100"
                       title="Delete conversation"
                       aria-label={`Delete ${thread.title}`}
                     >
@@ -269,7 +240,42 @@ export function AppSidebar({
             )}
           </div>
         </div>
+      ) : (
+        <div className="flex-1" />
       )}
+
+      <div className="shrink-0 border-t border-sidebar-border p-2">
+        <div className={`flex items-center gap-1 ${isCompact ? "flex-col" : "justify-between"}`}>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectSection("workbench");
+              onCloseMobile();
+            }}
+            title="Developer Console (Agents, Pipeline & Audit)"
+            className={`flex h-8.5 items-center gap-2 rounded-lg px-2.5 text-xs transition-colors ${
+              isCompact ? "w-full justify-center px-0" : "flex-1"
+            } ${
+              isDevSection
+                ? "bg-sidebar-accent font-medium text-foreground"
+                : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            }`}
+          >
+            <SlidersHorizontal className="size-3.5 shrink-0" />
+            {!isCompact && <span className="truncate">Developer Console</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            className="flex size-8.5 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+          >
+            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+          </button>
+        </div>
+      </div>
     </div>
   );
 
@@ -277,7 +283,7 @@ export function AppSidebar({
     <>
       <aside
         className={`hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 lg:block ${
-          collapsed ? "w-15" : "w-[260px]"
+          collapsed ? "w-14" : "w-[252px]"
         }`}
       >
         {renderContent(collapsed)}
@@ -286,10 +292,10 @@ export function AppSidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-foreground/20 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
             onClick={onCloseMobile}
           />
-          <aside className="relative z-10 w-[272px] max-w-[82vw] border-r border-sidebar-border shadow-xl">
+          <aside className="relative z-10 w-[264px] max-w-[82vw] border-r border-sidebar-border shadow-2xl">
             {renderContent(false)}
           </aside>
         </div>

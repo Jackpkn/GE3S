@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Leaf, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatMessageCard } from "@/components/chat/chat-message-card";
 import type {
@@ -73,7 +73,7 @@ export function ChatView({
       role: "assistant",
       content: "",
       streaming: true,
-      statusText: "Understanding your request...",
+      statusText: "Thinking...",
     };
 
     const nextHistory = turns
@@ -239,20 +239,11 @@ export function ChatView({
 
   if (turns.length === 0) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
-        <div className="w-full max-w-3xl space-y-7">
-          <div className="flex flex-col items-center text-center">
-            <div className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Leaf className="size-5" />
-            </div>
-            <h2 className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-[28px]">
-              How can I help with sustainability today?
-            </h2>
-            <p className="mt-1.5 text-sm text-muted-foreground">
-              GHG accounting, ESG disclosures, climate risk, regulatory radar, and sustainable
-              materials.
-            </p>
-          </div>
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-12 sm:px-6">
+        <div className="w-full max-w-[740px] space-y-6">
+          <h2 className="text-center font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-[30px]">
+            What can I help with?
+          </h2>
 
           <ChatComposer
             value={input}
@@ -269,26 +260,20 @@ export function ChatView({
           />
 
           {error && (
-            <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-2.5 text-center text-xs text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-center text-xs text-destructive">
               {error}
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             {CHAT_STARTERS.map((starter) => (
               <button
                 key={starter.label}
                 type="button"
                 onClick={() => sendMessage(starter.prompt)}
-                className="group rounded-2xl border border-border/75 bg-card/70 px-4 py-3 text-left transition-all hover:border-primary/35 hover:bg-card hover:shadow-xs"
+                className="rounded-full border border-border bg-card/60 px-3.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-muted hover:text-foreground"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-medium text-foreground group-hover:text-primary">
-                    {starter.label}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground/80">{starter.tool}</span>
-                </div>
-                <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{starter.prompt}</p>
+                {starter.label}
               </button>
             ))}
           </div>
@@ -299,10 +284,10 @@ export function ChatView({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-8 sm:px-6">
-        <div className="mx-auto w-full max-w-3xl space-y-7">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-10 sm:px-6">
+        <div className="mx-auto w-full max-w-[740px] space-y-8">
           {threadSummary && (
-            <div className="rounded-2xl border border-border/70 bg-muted/40 px-4 py-2.5 text-xs">
+            <div className="rounded-2xl border border-border bg-muted/50 px-4 py-2.5 text-xs">
               <button
                 type="button"
                 onClick={() => setShowSummary((prev) => !prev)}
@@ -316,7 +301,7 @@ export function ChatView({
                 />
               </button>
               {showSummary && (
-                <div className="mt-2.5 space-y-1.5 border-t border-border/60 pt-2.5 text-foreground/90">
+                <div className="mt-2.5 space-y-1.5 border-t border-border pt-2.5 text-foreground/90">
                   {threadSummary.session_goal && <p>{threadSummary.session_goal}</p>}
                   {threadSummary.verified_facts.length > 0 && (
                     <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
@@ -335,7 +320,7 @@ export function ChatView({
           ))}
 
           {error && (
-            <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
+            <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-xs text-destructive">
               {error}
             </div>
           )}
@@ -344,7 +329,7 @@ export function ChatView({
         </div>
       </div>
 
-      <div className="shrink-0 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-2 pb-4 sm:px-6">
+      <div className="shrink-0 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-2 pb-3.5 sm:px-6">
         <ChatComposer
           value={input}
           onChange={setInput}
@@ -357,9 +342,8 @@ export function ChatView({
           useMemory={useMemory}
           onToggleMemory={() => setUseMemory((prev) => !prev)}
         />
-        <p className="mt-2 text-center text-[11px] text-muted-foreground/65">
-          GE³S AI grounds metrics in verified calculators. Review critical regulatory filings before
-          submission.
+        <p className="mt-2 text-center text-[11px] text-muted-foreground/60">
+          GE³S AI can make mistakes. Verify critical regulatory filings.
         </p>
       </div>
     </div>

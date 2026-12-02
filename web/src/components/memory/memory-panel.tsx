@@ -24,15 +24,16 @@ interface MemoryPanelProps {
 const CATEGORY_STYLE: Record<MemoryCategory, { label: string; className: string }> = {
   semantic: {
     label: "Organization Fact",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    className:
+      "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   },
   preference: {
     label: "Preference",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
+    className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
   },
   episodic: {
     label: "Past Finding",
-    className: "border-amber-200 bg-amber-50 text-amber-800",
+    className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
   },
 };
 

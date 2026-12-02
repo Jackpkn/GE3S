@@ -14,11 +14,11 @@ interface TopNavProps {
 }
 
 const SECTION_LABEL: Record<WorkspaceSection, string> = {
-  chat: "New conversation",
-  workbench: "Agents",
-  pipeline: "Data Pipeline",
-  telemetry: "Usage & Audit",
-  memory: "Organization Memory",
+  chat: "",
+  workbench: "Developer Console",
+  pipeline: "Developer Console",
+  telemetry: "Developer Console",
+  memory: "Memory",
 };
 
 export function TopNav({
@@ -29,13 +29,14 @@ export function TopNav({
   refreshing,
   onOpenMobileSidebar,
 }: TopNavProps) {
-  const title =
-    activeSection === "chat"
-      ? activeThreadTitle || SECTION_LABEL.chat
-      : SECTION_LABEL[activeSection];
+  const title = activeSection === "chat" ? activeThreadTitle || "" : SECTION_LABEL[activeSection];
 
   return (
-    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/50 bg-background/85 px-4 backdrop-blur-md sm:px-6">
+    <header
+      className={`sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 bg-background/80 px-4 backdrop-blur-md sm:px-6 ${
+        activeSection === "chat" ? "" : "border-b border-border/60"
+      }`}
+    >
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           variant="ghost"
@@ -46,22 +47,14 @@ export function TopNav({
         >
           <Menu className="size-4" />
         </Button>
-        <h1 className="truncate text-sm font-medium text-foreground/90">{title}</h1>
+        {title && <h1 className="truncate text-sm font-medium text-foreground/85">{title}</h1>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        {offline ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+        {offline && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-300">
             <span className="size-1.5 rounded-full bg-amber-500" />
-            Service offline
-          </span>
-        ) : (
-          <span
-            className="inline-flex items-center gap-1.5 px-1.5 text-[11px] text-muted-foreground"
-            title="GE³S service connected"
-          >
-            <span className="size-1.5 rounded-full bg-emerald-500" />
-            <span className="hidden sm:inline">Connected</span>
+            Offline
           </span>
         )}
 

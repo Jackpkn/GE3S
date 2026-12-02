@@ -7,15 +7,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "GE³S AI — Sustainability Agents Console",
-  description:
-    "Conversational AI layer, 10-agent sustainability workbench, SDM-to-GHG pipeline, and AI credit telemetry for the GE³S Platform Suite.",
+  title: "GE³S AI",
+  description: "GE³S Sustainability Intelligence Assistant",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full bg-background font-sans text-foreground selection:bg-primary/15 selection:text-primary">
+    <html lang="en" className="dark h-full antialiased" suppressHydrationWarning>
+      <body className="min-h-full bg-background font-sans text-foreground selection:bg-primary/20">
         <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>

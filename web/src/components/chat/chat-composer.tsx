@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { BookMarked, Sparkles } from "lucide-react";
+import { BookMarked, SlidersHorizontal } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -32,7 +32,7 @@ function SendPaperPlaneIcon() {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className="size-[17px] translate-x-[0.5px]"
+      className="size-[16px] translate-x-[0.5px]"
     >
       <path
         d="M3.478 2.404a.75.75 0 0 0-.926.941l2.432 7.905H13.5a.75.75 0 0 1 0 1.5H4.984l-2.432 7.905a.75.75 0 0 0 .926.94 60.519 60.519 0 0 0 18.445-8.986.75.75 0 0 0 0-1.218A60.517 60.517 0 0 0 3.478 2.404Z"
@@ -67,7 +67,7 @@ export function ChatComposer({
   onPreferredAgentChange,
   useMemory,
   onToggleMemory,
-  placeholder = "Ask anything about emissions, ESG, climate risk, or suppliers...",
+  placeholder = "Ask GE³S...",
   autoFocus = false,
 }: ChatComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -76,7 +76,7 @@ export function ChatComposer({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [value]);
 
   useEffect(() => {
@@ -93,9 +93,9 @@ export function ChatComposer({
         e.preventDefault();
         if (canSend) onSubmit();
       }}
-      className="mx-auto w-full max-w-3xl"
+      className="mx-auto w-full max-w-[740px]"
     >
-      <div className="rounded-[24px] border border-border/90 bg-card px-4 pt-3.5 pb-2.5 shadow-[0_8px_28px_-8px_rgba(12,38,30,0.08)] transition-all focus-within:border-primary/40 focus-within:shadow-[0_12px_36px_-8px_rgba(12,38,30,0.12)] focus-within:ring-4 focus-within:ring-primary/[0.06]">
+      <div className="rounded-[26px] border border-border bg-card px-4 pt-3 pb-2.5 shadow-[0_8px_28px_-6px_rgba(0,0,0,0.08)] transition-all focus-within:border-foreground/25 dark:shadow-[0_12px_36px_-8px_rgba(0,0,0,0.45)]">
         <textarea
           ref={textareaRef}
           value={value}
@@ -108,23 +108,23 @@ export function ChatComposer({
           }}
           placeholder={placeholder}
           rows={1}
-          className="max-h-[200px] min-h-[44px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+          className="max-h-[180px] min-h-[40px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-foreground placeholder:text-muted-foreground/75 focus:outline-none"
         />
 
-        <div className="mt-2 flex items-center justify-between gap-2 pt-1">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1">
             <Select
               value={preferredAgent}
               onValueChange={(val) => {
                 if (val) onPreferredAgentChange(val);
               }}
             >
-              <SelectTrigger className="h-7.5 w-auto max-w-[200px] gap-1.5 rounded-full border-transparent bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground">
-                <Sparkles className="size-3 shrink-0 text-primary" />
-                <SelectValue placeholder="All agents" />
+              <SelectTrigger className="h-7.5 w-auto max-w-[190px] gap-1.5 rounded-full border-transparent bg-transparent px-2.5 text-xs font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground">
+                <SlidersHorizontal className="size-3 shrink-0" />
+                <SelectValue placeholder="Auto" />
               </SelectTrigger>
               <SelectContent align="start">
-                <SelectItem value="auto">All agents</SelectItem>
+                <SelectItem value="auto">Auto</SelectItem>
                 {agents.map((agent) => (
                   <SelectItem key={agent.name} value={agent.name}>
                     <span className="text-xs">{formatAgentLabel(agent.name)}</span>
@@ -138,16 +138,12 @@ export function ChatComposer({
               onClick={onToggleMemory}
               className={`inline-flex h-7.5 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors ${
                 useMemory
-                  ? "bg-primary/10 text-primary hover:bg-primary/15"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  ? "text-primary hover:bg-muted"
+                  : "text-muted-foreground/65 hover:bg-muted hover:text-foreground"
               }`}
-              title={
-                useMemory
-                  ? "Organization memory enabled"
-                  : "Organization memory disabled for this message"
-              }
+              title={useMemory ? "Memory is on" : "Memory is off"}
             >
-              <BookMarked className="size-3" />
+              <BookMarked className="size-3.5" />
               <span>Memory</span>
             </button>
           </div>
@@ -158,7 +154,7 @@ export function ChatComposer({
               onClick={onStop}
               aria-label="Stop generating"
               title="Stop generating"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform hover:scale-105 active:scale-95"
+              className="flex size-8.5 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-transform hover:scale-105 active:scale-95"
             >
               <StopSquareIcon />
             </button>
@@ -168,7 +164,7 @@ export function ChatComposer({
               disabled={!canSend}
               aria-label="Send message"
               title="Send message"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-xs transition-all hover:bg-primary/90 hover:scale-[1.03] active:scale-95 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground/45 disabled:shadow-none disabled:hover:scale-100"
+              className="flex size-8.5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-all hover:opacity-90 active:scale-95 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground/40"
             >
               <SendPaperPlaneIcon />
             </button>

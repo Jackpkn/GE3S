@@ -17,9 +17,9 @@ interface AgentWorkbenchProps {
 }
 
 const PRIORITY_STYLE: Record<AgentSpec["priority"], string> = {
-  High: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  Medium: "bg-amber-50 text-amber-800 border-amber-200",
-  Low: "bg-slate-100 text-slate-700 border-slate-200",
+  High: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  Medium: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  Low: "border-border bg-muted text-muted-foreground",
 };
 
 export function AgentWorkbench({ agents, onRunComplete }: AgentWorkbenchProps) {
@@ -216,7 +216,7 @@ export function AgentWorkbench({ agents, onRunComplete }: AgentWorkbenchProps) {
             </CardHeader>
             <CardContent className="space-y-3">
               {result.warnings.length > 0 && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
                   <ul className="space-y-0.5">
                     {result.warnings.map((w, idx) => (
