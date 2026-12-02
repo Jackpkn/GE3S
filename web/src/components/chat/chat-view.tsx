@@ -1,19 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Brain, ChevronDown, Layers, Loader2, Sparkles, Square } from "lucide-react";
+import { ChevronDown, Leaf, Loader2 } from "lucide-react";
+import { ChatComposer } from "@/components/chat/chat-composer";
 import { ChatMessageCard } from "@/components/chat/chat-message-card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import type {
   AgentSpec,
   ChatStreamEvent,
@@ -83,7 +73,7 @@ export function ChatView({
       role: "assistant",
       content: "",
       streaming: true,
-      statusText: "Connecting to GE³S AI...",
+      statusText: "Understanding your request...",
     };
 
     const nextHistory = turns
@@ -195,7 +185,7 @@ export function ChatView({
             onRunComplete?.();
             break;
           case "error":
-            streamFailedMessage = evt.data.message || "Streaming error occurred.";
+            streamFailedMessage = evt.data.message || "Something went wrong while generating.";
             break;
           default:
             break;
@@ -218,10 +208,10 @@ export function ChatView({
           ...prev,
           streaming: false,
           statusText: undefined,
-          content: prev.content || "_Generation stopped._",
+          content: prev.content || "_Stopped._",
         }));
       } else {
-        setError(err instanceof Error ? err.message : "Failed to reach GE3S AI.");
+        setError(err instanceof Error ? err.message : "Could not reach GE³S AI.");
         setTurns((prev) => prev.filter((t) => t.id !== assistantId || t.content.length > 0));
         updateAssistantTurn(assistantId, (prev) => ({
           ...prev,
@@ -235,186 +225,140 @@ export function ChatView({
     }
   }
 
-  return (
-    <div className="flex h-[calc(100vh-5.75rem)] min-h-[520px] flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={preferredAgent}
-            onValueChange={(val) => {
-              if (val) setPreferredAgent(val);
-            }}
-          >
-            <SelectTrigger className="h-8 w-60 bg-card text-xs">
-              <SelectValue placeholder="Auto-route across 10 agents" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">Auto-route (all {agents.length || 10} agents)</SelectItem>
-              {agents.map((agent) => (
-                <SelectItem key={agent.name} value={agent.name}>
-                  <span className="font-mono text-xs">{agent.name}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Button
-            type="button"
-            variant={useMemory ? "secondary" : "outline"}
-            size="sm"
-            onClick={() => setUseMemory((prev) => !prev)}
-            className={`h-8 gap-1.5 text-xs ${
-              useMemory ? "border border-primary/25 bg-primary/10 text-primary" : "text-muted-foreground"
-            }`}
-            title="Toggle cross-thread organization memory retrieval and extraction"
-          >
-            <Brain className="size-3.5" />
-            Memory {useMemory ? "On" : "Off"}
-          </Button>
-        </div>
-
-        <span className="font-mono text-[11px] text-muted-foreground">
-          Parallel 1–3 agents · Verifier repair · Prefix-cached
-        </span>
+  if (loadingThread) {
+    return (
+      <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin text-primary" />
+        <span>Loading conversation...</span>
       </div>
+    );
+  }
 
-      {threadSummary && (
-        <div className="rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs">
-          <button
-            type="button"
-            onClick={() => setShowSummary((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-2 text-left"
-          >
-            <span className="flex items-center gap-2 font-medium text-primary">
-              <Layers className="size-3.5 shrink-0" />
-              <span>
-                Compacted working memory ({threadSummary.compacted_message_count} older msgs ·{" "}
-                {threadSummary.verified_facts.length} verified facts)
-              </span>
-            </span>
-            <ChevronDown
-              className={`size-3.5 text-primary transition-transform ${showSummary ? "rotate-180" : ""}`}
-            />
-          </button>
-          {showSummary && (
-            <div className="mt-2 space-y-1.5 border-t border-primary/15 pt-2 text-[11px] text-foreground/90">
-              {threadSummary.session_goal && (
-                <p>
-                  <span className="font-semibold">Goal:</span> {threadSummary.session_goal}
-                </p>
-              )}
-              {threadSummary.verified_facts.length > 0 && (
-                <div>
-                  <span className="font-semibold">Verified facts:</span>
-                  <ul className="mt-0.5 list-disc pl-4">
-                    {threadSummary.verified_facts.map((fact, idx) => (
-                      <li key={idx}>{fact}</li>
-                    ))}
-                  </ul>
+  if (turns.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-10 sm:px-6">
+        <div className="w-full max-w-3xl space-y-7">
+          <div className="flex flex-col items-center text-center">
+            <div className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <Leaf className="size-5" />
+            </div>
+            <h2 className="font-heading text-2xl font-semibold tracking-tight text-foreground sm:text-[28px]">
+              How can I help with sustainability today?
+            </h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              GHG accounting, ESG disclosures, climate risk, regulatory radar, and sustainable
+              materials.
+            </p>
+          </div>
+
+          <ChatComposer
+            value={input}
+            onChange={setInput}
+            onSubmit={() => sendMessage(input)}
+            onStop={stopStreaming}
+            loading={loading}
+            agents={agents}
+            preferredAgent={preferredAgent}
+            onPreferredAgentChange={setPreferredAgent}
+            useMemory={useMemory}
+            onToggleMemory={() => setUseMemory((prev) => !prev)}
+            autoFocus
+          />
+
+          {error && (
+            <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-2.5 text-center text-xs text-destructive">
+              {error}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {CHAT_STARTERS.map((starter) => (
+              <button
+                key={starter.label}
+                type="button"
+                onClick={() => sendMessage(starter.prompt)}
+                className="group rounded-2xl border border-border/75 bg-card/70 px-4 py-3 text-left transition-all hover:border-primary/35 hover:bg-card hover:shadow-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium text-foreground group-hover:text-primary">
+                    {starter.label}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground/80">{starter.tool}</span>
+                </div>
+                <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{starter.prompt}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-6 pb-8 sm:px-6">
+        <div className="mx-auto w-full max-w-3xl space-y-7">
+          {threadSummary && (
+            <div className="rounded-2xl border border-border/70 bg-muted/40 px-4 py-2.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowSummary((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-2 text-left text-muted-foreground hover:text-foreground"
+              >
+                <span>
+                  Earlier context summarized ({threadSummary.verified_facts.length} verified facts)
+                </span>
+                <ChevronDown
+                  className={`size-3.5 transition-transform ${showSummary ? "rotate-180" : ""}`}
+                />
+              </button>
+              {showSummary && (
+                <div className="mt-2.5 space-y-1.5 border-t border-border/60 pt-2.5 text-foreground/90">
+                  {threadSummary.session_goal && <p>{threadSummary.session_goal}</p>}
+                  {threadSummary.verified_facts.length > 0 && (
+                    <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+                      {threadSummary.verified_facts.map((fact, idx) => (
+                        <li key={idx}>{fact}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
           )}
-        </div>
-      )}
 
-      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border-border/80 bg-card/60">
-        <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {loadingThread ? (
-            <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-4 animate-spin text-primary" />
-              Loading thread history...
-            </div>
-          ) : turns.length === 0 ? (
-            <div className="mx-auto flex max-w-2xl flex-col items-center justify-center py-8 text-center">
-              <div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/20">
-                <Sparkles className="size-5" />
-              </div>
-              <h3 className="text-base font-semibold">Ask GE³S AI about emissions, ESG, or risk</h3>
-              <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-                Each conversation is saved as a multi-agent thread in the sidebar. Organization
-                facts, preferred EF sources, and verified outcomes persist across threads in Org
-                Memory.
-              </p>
-              <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {CHAT_STARTERS.map((starter) => (
-                  <button
-                    key={starter.label}
-                    type="button"
-                    onClick={() => sendMessage(starter.prompt)}
-                    className="group rounded-xl border border-border bg-card p-3.5 text-left transition-all hover:border-primary/40 hover:bg-accent/40 hover:shadow-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-foreground group-hover:text-primary">
-                        {starter.label}
-                      </span>
-                      <Badge variant="secondary" className="text-[10px]">
-                        {starter.tool}
-                      </Badge>
-                    </div>
-                    <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-                      {starter.prompt}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            turns.map((turn) => <ChatMessageCard key={turn.id} turn={turn} />)
-          )}
+          {turns.map((turn) => (
+            <ChatMessageCard key={turn.id} turn={turn} />
+          ))}
 
           {error && (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
+            <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
               {error}
             </div>
           )}
-          <div ref={bottomRef} />
-        </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendMessage(input);
-          }}
-          className="border-t border-border bg-card p-3"
-        >
-          <div className="flex items-end gap-2">
-            <Textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage(input);
-                }
-              }}
-              placeholder="Ask GE³S AI (e.g., Calculate Scope 2 emissions for 120 MWh electricity in Dubai 2024)..."
-              rows={2}
-              className="min-h-[48px] resize-none border-0 bg-muted/40 text-sm focus-visible:ring-1"
-            />
-            {loading ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={stopStreaming}
-                className="h-11 shrink-0 gap-1.5 px-4"
-              >
-                <Square className="size-3.5 fill-current" />
-                Stop
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                disabled={!input.trim()}
-                className="h-11 shrink-0 gap-1.5 px-4"
-              >
-                <ArrowUp className="size-4" />
-                Send
-              </Button>
-            )}
-          </div>
-        </form>
-      </Card>
+          <div ref={bottomRef} className="h-2" />
+        </div>
+      </div>
+
+      <div className="shrink-0 bg-gradient-to-t from-background via-background/95 to-transparent px-4 pt-2 pb-4 sm:px-6">
+        <ChatComposer
+          value={input}
+          onChange={setInput}
+          onSubmit={() => sendMessage(input)}
+          onStop={stopStreaming}
+          loading={loading}
+          agents={agents}
+          preferredAgent={preferredAgent}
+          onPreferredAgentChange={setPreferredAgent}
+          useMemory={useMemory}
+          onToggleMemory={() => setUseMemory((prev) => !prev)}
+        />
+        <p className="mt-2 text-center text-[11px] text-muted-foreground/65">
+          GE³S AI grounds metrics in verified calculators. Review critical regulatory filings before
+          submission.
+        </p>
+      </div>
     </div>
   );
 }

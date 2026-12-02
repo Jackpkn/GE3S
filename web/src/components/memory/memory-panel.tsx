@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Brain, Loader2, Plus, Search, Trash2 } from "lucide-react";
+import { BookMarked, Loader2, Plus, Search, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,7 +23,7 @@ interface MemoryPanelProps {
 
 const CATEGORY_STYLE: Record<MemoryCategory, { label: string; className: string }> = {
   semantic: {
-    label: "Semantic",
+    label: "Organization Fact",
     className: "border-emerald-200 bg-emerald-50 text-emerald-800",
   },
   preference: {
@@ -31,7 +31,7 @@ const CATEGORY_STYLE: Record<MemoryCategory, { label: string; className: string 
     className: "border-sky-200 bg-sky-50 text-sky-800",
   },
   episodic: {
-    label: "Episodic",
+    label: "Past Finding",
     className: "border-amber-200 bg-amber-50 text-amber-800",
   },
 };
@@ -94,45 +94,45 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
         method: "DELETE",
       });
       if (!res.ok) {
-        throw new Error(`Failed to delete memory (${res.status})`);
+        throw new Error(`Failed to delete item (${res.status})`);
       }
       onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete memory.");
+      setError(err instanceof Error ? err.message : "Failed to delete item.");
     } finally {
       setDeletingId(null);
     }
   }
 
   return (
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-      <Card className="h-fit space-y-4 border-border/80 bg-card p-5 xl:col-span-4">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <Card className="h-fit space-y-4 border-border/80 bg-card p-5 shadow-2xs xl:col-span-4">
         <div className="flex items-start gap-2.5">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Brain className="size-4" />
+            <BookMarked className="size-4" />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-foreground">Add or Update Memory</h2>
+            <h2 className="text-sm font-semibold text-foreground">Save Organization Context</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Injected below the static prompt cache breakpoint inside{" "}
-              <code className="font-mono">&lt;org_memory&gt;</code> tags across all threads.
+              Remembered automatically across all conversations — facilities, preferred standards,
+              and verified results.
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSave} className="space-y-3">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">Canonical Key</label>
+            <label className="text-xs font-medium text-foreground">Key</label>
             <Input
               value={memoryKey}
               onChange={(e) => setMemoryKey(e.target.value)}
               placeholder="e.g. preference.ef_source or facility.dubai_hq"
-              className="font-mono text-xs"
+              className="text-xs"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">Category</label>
+            <label className="text-xs font-medium text-foreground">Type</label>
             <Select
               value={category}
               onValueChange={(val) => {
@@ -145,15 +145,15 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="semantic">Semantic (Org & facility facts)</SelectItem>
-                <SelectItem value="preference">Preference (Standards, EF source, units)</SelectItem>
-                <SelectItem value="episodic">Episodic (Verified run conclusion)</SelectItem>
+                <SelectItem value="semantic">Organization Fact</SelectItem>
+                <SelectItem value="preference">Preference</SelectItem>
+                <SelectItem value="episodic">Past Finding</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-foreground">Fact / Preference</label>
+            <label className="text-xs font-medium text-foreground">Details</label>
             <Textarea
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -175,7 +175,7 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
             className="w-full gap-1.5 text-xs"
           >
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-            Save to Org Memory
+            Save context
           </Button>
         </form>
       </Card>
@@ -183,15 +183,22 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
       <div className="space-y-4 xl:col-span-8">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(["all", "semantic", "preference", "episodic"] as const).map((cat) => (
+            {(
+              [
+                ["all", "All"],
+                ["semantic", "Org Facts"],
+                ["preference", "Preferences"],
+                ["episodic", "Past Findings"],
+              ] as const
+            ).map(([cat, label]) => (
               <Button
                 key={cat}
                 size="sm"
                 variant={categoryFilter === cat ? "default" : "outline"}
                 onClick={() => setCategoryFilter(cat)}
-                className="h-7 px-2.5 text-xs capitalize"
+                className="h-7.5 rounded-full px-3 text-xs"
               >
-                {cat}
+                {label}
               </Button>
             ))}
           </div>
@@ -200,18 +207,18 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search memories..."
-              className="h-8 bg-card pl-8 text-xs"
+              placeholder="Search saved context..."
+              className="h-8 rounded-full bg-card pl-8 text-xs"
             />
           </div>
         </div>
 
         {visible.length === 0 ? (
-          <Card className="border-dashed border-border bg-card/50 p-10 text-center">
-            <p className="text-sm font-medium text-foreground">No organization memories yet</p>
+          <Card className="border-dashed border-border bg-card/50 p-10 text-center shadow-none">
+            <p className="text-sm font-medium text-foreground">No saved organization context yet</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Chat with GE³S AI or add a preference on the left. Durable facility facts, preferred
-              EF sources, and verified run conclusions are automatically extracted and deduplicated.
+              As you chat with GE³S AI, key facilities, preferences, and verified findings are saved
+              here automatically.
             </p>
           </Card>
         ) : (
@@ -221,26 +228,20 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
               return (
                 <Card
                   key={mem.memory_id}
-                  className="flex items-start justify-between gap-3 border-border/80 bg-card p-4"
+                  className="flex items-start justify-between gap-3 border-border/80 bg-card p-4 shadow-2xs"
                 >
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge variant="outline" className={`text-[10px] ${style.className}`}>
                         {style.label}
                       </Badge>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      <span className="font-mono text-[11px] text-muted-foreground">
                         {mem.memory_key}
-                      </code>
-                      {mem.source_agent && (
-                        <Badge variant="secondary" className="font-mono text-[10px]">
-                          {mem.source_agent}
-                        </Badge>
-                      )}
+                      </span>
                     </div>
                     <p className="text-sm leading-relaxed text-foreground">{mem.content}</p>
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      Updated {new Date(mem.updated_at).toLocaleString()} · confidence{" "}
-                      {Math.round(mem.confidence * 100)}%
+                    <p className="text-[11px] text-muted-foreground/75">
+                      Updated {new Date(mem.updated_at).toLocaleDateString()}
                     </p>
                   </div>
                   <Button
@@ -249,7 +250,7 @@ export function MemoryPanel({ memories, onChanged }: MemoryPanelProps) {
                     onClick={() => handleDelete(mem.memory_id)}
                     disabled={deletingId === mem.memory_id}
                     className="size-8 shrink-0 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    title="Delete memory"
+                    title="Remove"
                   >
                     {deletingId === mem.memory_id ? (
                       <Loader2 className="size-3.5 animate-spin" />

@@ -4,21 +4,18 @@ import { useState } from "react";
 import {
   BarChart3,
   Bot,
-  Brain,
+  BookMarked,
   Leaf,
-  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   Search,
+  SquarePen,
   Trash2,
   Workflow,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import type { ChatThreadSummary, WorkspaceSection } from "@/lib/ge3s-types";
 
 interface AppSidebarProps {
@@ -37,32 +34,17 @@ interface AppSidebarProps {
   onCloseMobile: () => void;
 }
 
-const SUITE_BADGE: Record<string, { label: string; className: string }> = {
-  "GHG Accounting": {
-    label: "GHG",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  },
-  "Sustainability Data Management": {
-    label: "SDM",
-    className: "border-sky-200 bg-sky-50 text-sky-800",
-  },
-  "Climate Risk": {
-    label: "Climate",
-    className: "border-amber-200 bg-amber-50 text-amber-800",
-  },
-  "ESG Rating": {
-    label: "ESG",
-    className: "border-teal-200 bg-teal-50 text-teal-800",
-  },
-  "Sustainable Materials": {
-    label: "Materials",
-    className: "border-lime-200 bg-lime-50 text-lime-800",
-  },
+const SUITE_SHORT: Record<string, string> = {
+  "GHG Accounting": "GHG",
+  "Sustainability Data Management": "SDM",
+  "Climate Risk": "Climate",
+  "ESG Rating": "ESG",
+  "Sustainable Materials": "Materials",
 };
 
 function formatShortTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
-  if (!Number.isFinite(diffMs) || diffMs < 60_000) return "now";
+  if (!Number.isFinite(diffMs) || diffMs < 60_000) return "Now";
   const mins = Math.floor(diffMs / 60_000);
   if (mins < 60) return `${mins}m`;
   const hrs = Math.floor(mins / 60);
@@ -98,46 +80,44 @@ export function AppSidebar({
   const navItems: Array<{
     id: WorkspaceSection;
     label: string;
-    icon: typeof MessageSquare;
-    badge?: string;
+    icon: typeof Bot;
+    count?: number;
   }> = [
-    { id: "chat", label: "GE³S AI Chat", icon: MessageSquare },
-    { id: "workbench", label: "Agents", icon: Bot, badge: String(agentsCount || 10) },
-    { id: "pipeline", label: "SDM → GHG Pipeline", icon: Workflow },
-    { id: "telemetry", label: "Credits & Audit", icon: BarChart3 },
-    {
-      id: "memory",
-      label: "Org Memory",
-      icon: Brain,
-      badge: memoryCount > 0 ? String(memoryCount) : undefined,
-    },
+    { id: "workbench", label: "Agents", icon: Bot, count: agentsCount || 10 },
+    { id: "pipeline", label: "Data Pipeline", icon: Workflow },
+    { id: "memory", label: "Memory", icon: BookMarked, count: memoryCount || undefined },
+    { id: "telemetry", label: "Usage & Audit", icon: BarChart3 },
   ];
 
-  const sidebarContent = (isCompact: boolean) => (
+  const renderContent = (isCompact: boolean) => (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div
-        className={`flex items-center border-b border-sidebar-border px-3 py-3 ${
+        className={`flex h-12 shrink-0 items-center px-3 ${
           isCompact ? "justify-center" : "justify-between"
         }`}
       >
         {!isCompact && (
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
-              <Leaf className="size-4" />
+          <button
+            type="button"
+            onClick={() => {
+              onNewChat();
+              onCloseMobile();
+            }}
+            className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition-opacity hover:opacity-85"
+          >
+            <div className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <Leaf className="size-3.5" />
             </div>
-            <div className="leading-tight">
-              <div className="text-sm font-bold tracking-tight text-foreground">
-                GE<sup className="text-[10px]">3</sup>S AI
-              </div>
-              <div className="text-[10px] text-muted-foreground">Multi-Agent Suite</div>
-            </div>
-          </div>
+            <span className="font-heading text-[15px] font-bold tracking-tight text-foreground">
+              GE<sup className="text-[10px]">3</sup>S
+            </span>
+          </button>
         )}
         <Button
           variant="ghost"
           size="sm"
           onClick={mobileOpen ? onCloseMobile : onToggleCollapse}
-          className="size-8 p-0 text-muted-foreground hover:text-foreground"
+          className="size-8 p-0 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
           title={isCompact ? "Expand sidebar (⌘B)" : "Collapse sidebar (⌘B)"}
         >
           {mobileOpen ? (
@@ -150,22 +130,24 @@ export function AppSidebar({
         </Button>
       </div>
 
-      <div className="p-2.5">
-        <Button
+      <div className="px-2.5 pt-1 pb-2">
+        <button
+          type="button"
           onClick={() => {
             onNewChat();
             onCloseMobile();
           }}
-          className={`w-full gap-1.5 shadow-xs ${isCompact ? "px-0" : "justify-start px-3"}`}
-          size="sm"
-          title="Start a new chat thread"
+          title="New chat"
+          className={`flex h-9 w-full items-center gap-2 rounded-xl border border-sidebar-border bg-card text-xs font-medium text-foreground shadow-2xs transition-colors hover:border-primary/30 hover:bg-card/80 ${
+            isCompact ? "justify-center px-0" : "px-3"
+          }`}
         >
-          <Plus className="size-4 shrink-0" />
-          {!isCompact && <span className="text-xs font-semibold">New Chat</span>}
-        </Button>
+          <SquarePen className="size-3.5 shrink-0 text-primary" />
+          {!isCompact && <span>New chat</span>}
+        </button>
       </div>
 
-      <nav className="space-y-0.5 px-2 pb-2" aria-label="Workspace navigation">
+      <nav className="space-y-0.5 px-2 pb-3" aria-label="Workspace tools">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeSection === item.id;
@@ -178,25 +160,20 @@ export function AppSidebar({
                 onCloseMobile();
               }}
               title={isCompact ? item.label : undefined}
-              className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+              className={`flex w-full items-center rounded-lg px-2.5 py-2 text-[13px] transition-colors ${
                 isCompact ? "justify-center" : "justify-between"
               } ${
                 active
-                  ? "bg-primary/12 text-primary"
-                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+                  ? "bg-sidebar-accent font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground"
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <Icon className="size-4 shrink-0" />
+                <Icon className={`size-4 shrink-0 ${active ? "text-primary" : ""}`} />
                 {!isCompact && <span className="truncate">{item.label}</span>}
               </span>
-              {!isCompact && item.badge && (
-                <Badge
-                  variant={active ? "default" : "secondary"}
-                  className="h-5 px-1.5 font-mono text-[10px]"
-                >
-                  {item.badge}
-                </Badge>
+              {!isCompact && typeof item.count === "number" && (
+                <span className="text-[11px] text-muted-foreground">{item.count}</span>
               )}
             </button>
           );
@@ -204,107 +181,94 @@ export function AppSidebar({
       </nav>
 
       {!isCompact && (
-        <>
-          <Separator className="bg-sidebar-border" />
-          <div className="flex min-h-0 flex-1 flex-col px-2.5 pt-3 pb-2">
-            <div className="mb-2 flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Threads
-              </span>
-              <span className="font-mono text-[10px] text-muted-foreground">{threads.length}</span>
-            </div>
-
-            {threads.length > 3 && (
-              <div className="relative mb-2">
-                <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
-                <Input
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Filter threads..."
-                  className="h-7 bg-card pl-8 text-xs"
-                />
-              </div>
+        <div className="flex min-h-0 flex-1 flex-col border-t border-sidebar-border/80 px-2.5 pt-3 pb-3">
+          <div className="mb-2 flex items-center justify-between px-1.5">
+            <span className="text-[11px] font-medium text-muted-foreground">Recents</span>
+            {threads.length > 0 && (
+              <span className="text-[11px] text-muted-foreground/70">{threads.length}</span>
             )}
-
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
-              {filteredThreads.length === 0 ? (
-                <p className="px-2 py-4 text-center text-[11px] text-muted-foreground">
-                  {threads.length === 0
-                    ? "Start a chat to save multi-agent threads here."
-                    : "No matching threads."}
-                </p>
-              ) : (
-                filteredThreads.map((thread) => {
-                  const isSelected = activeSection === "chat" && activeThreadId === thread.thread_id;
-                  return (
-                    <div
-                      key={thread.thread_id}
-                      className={`group relative rounded-lg border transition-colors ${
-                        isSelected
-                          ? "border-primary/30 bg-card shadow-2xs"
-                          : "border-transparent hover:border-border/60 hover:bg-sidebar-accent/70"
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectThread(thread.thread_id);
-                          onCloseMobile();
-                        }}
-                        className="w-full px-2.5 py-2 pr-8 text-left"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span
-                            className={`truncate text-xs ${
-                              isSelected
-                                ? "font-semibold text-foreground"
-                                : "font-medium text-foreground/85"
-                            }`}
-                          >
-                            {thread.title}
-                          </span>
-                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                            {formatShortTime(thread.updated_at)}
-                          </span>
-                        </div>
-                        {thread.tool_suites.length > 0 && (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {thread.tool_suites.slice(0, 3).map((suite) => {
-                              const meta = SUITE_BADGE[suite] ?? {
-                                label: suite,
-                                className: "border-border bg-muted text-muted-foreground",
-                              };
-                              return (
-                                <span
-                                  key={suite}
-                                  className={`rounded border px-1.5 py-0.2 font-mono text-[9px] font-medium ${meta.className}`}
-                                >
-                                  {meta.label}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteThread(thread.thread_id);
-                        }}
-                        className="absolute top-2 right-1.5 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                        title="Delete thread"
-                        aria-label={`Delete ${thread.title}`}
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
           </div>
-        </>
+
+          {threads.length > 4 && (
+            <div className="relative mb-2">
+              <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground/70" />
+              <Input
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Search chats..."
+                className="h-7.5 rounded-lg border-sidebar-border bg-card/80 pl-8 text-xs shadow-none"
+              />
+            </div>
+          )}
+
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
+            {filteredThreads.length === 0 ? (
+              <p className="px-2 py-6 text-center text-xs text-muted-foreground/75">
+                {threads.length === 0 ? "Your conversations appear here" : "No matches"}
+              </p>
+            ) : (
+              filteredThreads.map((thread) => {
+                const isSelected = activeSection === "chat" && activeThreadId === thread.thread_id;
+                return (
+                  <div
+                    key={thread.thread_id}
+                    className={`group relative rounded-lg transition-colors ${
+                      isSelected
+                        ? "bg-sidebar-accent text-foreground"
+                        : "text-foreground/80 hover:bg-sidebar-accent/60"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectThread(thread.thread_id);
+                        onCloseMobile();
+                      }}
+                      className="w-full px-2.5 py-2 pr-8 text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`truncate text-[13px] ${
+                            isSelected ? "font-medium text-foreground" : ""
+                          }`}
+                        >
+                          {thread.title}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground/75">
+                          {formatShortTime(thread.updated_at)}
+                        </span>
+                      </div>
+                      {thread.tool_suites.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {thread.tool_suites.slice(0, 3).map((suite) => (
+                            <span
+                              key={suite}
+                              className="rounded bg-background/80 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                            >
+                              {SUITE_SHORT[suite] ?? suite}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteThread(thread.thread_id);
+                      }}
+                      className="absolute top-2 right-1.5 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                      title="Delete conversation"
+                      aria-label={`Delete ${thread.title}`}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -313,20 +277,20 @@ export function AppSidebar({
     <>
       <aside
         className={`hidden shrink-0 border-r border-sidebar-border transition-[width] duration-200 lg:block ${
-          collapsed ? "w-16" : "w-[272px]"
+          collapsed ? "w-15" : "w-[260px]"
         }`}
       >
-        {sidebarContent(collapsed)}
+        {renderContent(collapsed)}
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-foreground/25 backdrop-blur-xs"
+            className="fixed inset-0 bg-foreground/20 backdrop-blur-xs"
             onClick={onCloseMobile}
           />
-          <aside className="relative z-10 w-[280px] max-w-[82vw] border-r border-sidebar-border shadow-xl">
-            {sidebarContent(false)}
+          <aside className="relative z-10 w-[272px] max-w-[82vw] border-r border-sidebar-border shadow-xl">
+            {renderContent(false)}
           </aside>
         </div>
       )}

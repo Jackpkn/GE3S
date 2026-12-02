@@ -14,7 +14,6 @@ import type {
   ChatThreadSummary,
   ChatTurn,
   CreditEstimatesResponse,
-  HealthStatus,
   MemoryRecord,
   RunAuditRecord,
   ThreadMessageRecord,
@@ -43,7 +42,6 @@ function mapPersistedMessages(records: ThreadMessageRecord[]): ChatTurn[] {
 }
 
 export function WorkspaceShell() {
-  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [agents, setAgents] = useState<AgentSpec[]>([]);
   const [credits, setCredits] = useState<CreditEstimatesResponse | null>(null);
   const [runs, setRuns] = useState<RunAuditRecord[]>([]);
@@ -78,7 +76,6 @@ export function WorkspaceShell() {
       return { ok: false as const };
     }
 
-    const nextHealth = (await hRes.json()) as HealthStatus;
     const nextAgents = aRes.ok
       ? (((await aRes.json()) as { agents: AgentSpec[] }).agents ?? [])
       : null;
@@ -95,7 +92,6 @@ export function WorkspaceShell() {
 
     return {
       ok: true as const,
-      health: nextHealth,
       agents: nextAgents,
       credits: nextCredits,
       runs: nextRuns,
@@ -113,7 +109,6 @@ export function WorkspaceShell() {
         return;
       }
       setOffline(false);
-      setHealth(snap.health);
       if (snap.agents) setAgents(snap.agents);
       if (snap.credits) setCredits(snap.credits);
       if (snap.runs) setRuns(snap.runs);
@@ -136,7 +131,6 @@ export function WorkspaceShell() {
           return;
         }
         setOffline(false);
-        setHealth(snap.health);
         if (snap.agents) setAgents(snap.agents);
         if (snap.credits) setCredits(snap.credits);
         if (snap.runs) setRuns(snap.runs);
@@ -221,6 +215,10 @@ export function WorkspaceShell() {
     }, 2200);
   }
 
+  const activeThreadTitle = activeThreadId
+    ? (threads.find((t) => t.thread_id === activeThreadId)?.title ?? null)
+    : null;
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
       <AppSidebar
@@ -242,62 +240,63 @@ export function WorkspaceShell() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopNav
           activeSection={activeSection}
-          health={health}
+          activeThreadTitle={activeThreadTitle}
           offline={offline}
           onRefresh={loadLiveState}
           refreshing={refreshing}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
         />
 
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-          <div className="mx-auto w-full max-w-6xl">
-            {offline && (
-              <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                FastAPI backend is not reachable at the configured URL. Start it in the repo root
-                with{" "}
-                <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
-                  uv run ge3s-agents
-                </code>{" "}
-                and click refresh.
-              </div>
-            )}
-
-            {activeSection === "chat" && (
-              <ChatView
-                key={chatSessionKey}
-                agents={agents}
-                threadId={activeThreadId}
-                initialTurns={loadedTurns}
-                threadSummary={loadedSummary}
-                loadingThread={loadingThread}
-                onThreadResolved={(resolvedId) => {
-                  setActiveThreadId(resolvedId);
-                  loadLiveState();
-                }}
-                onRunComplete={handleChatRunComplete}
-              />
-            )}
-
-            {activeSection === "workbench" && (
-              <AgentWorkbench agents={agents} onRunComplete={loadLiveState} />
-            )}
-
-            {activeSection === "pipeline" && <PipelineView onRunComplete={loadLiveState} />}
-
-            {activeSection === "telemetry" && (
-              <CreditsTelemetryView
-                credits={credits}
-                runs={runs}
-                onRefresh={loadLiveState}
-                refreshing={refreshing}
-              />
-            )}
-
-            {activeSection === "memory" && (
-              <MemoryPanel memories={memories} onChanged={loadLiveState} />
-            )}
+        {offline && (
+          <div className="border-b border-amber-200 bg-amber-50/90 px-4 py-2 text-center text-xs text-amber-900">
+            Backend service is offline. Start it with{" "}
+            <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
+              uv run ge3s-agents
+            </code>{" "}
+            to enable live responses.
           </div>
-        </main>
+        )}
+
+        {activeSection === "chat" ? (
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <ChatView
+              key={chatSessionKey}
+              agents={agents}
+              threadId={activeThreadId}
+              initialTurns={loadedTurns}
+              threadSummary={loadedSummary}
+              loadingThread={loadingThread}
+              onThreadResolved={(resolvedId) => {
+                setActiveThreadId(resolvedId);
+                loadLiveState();
+              }}
+              onRunComplete={handleChatRunComplete}
+            />
+          </main>
+        ) : (
+          <main className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+            <div className="mx-auto w-full max-w-6xl">
+              {activeSection === "workbench" && (
+                <AgentWorkbench agents={agents} onRunComplete={loadLiveState} />
+              )}
+
+              {activeSection === "pipeline" && <PipelineView onRunComplete={loadLiveState} />}
+
+              {activeSection === "telemetry" && (
+                <CreditsTelemetryView
+                  credits={credits}
+                  runs={runs}
+                  onRefresh={loadLiveState}
+                  refreshing={refreshing}
+                />
+              )}
+
+              {activeSection === "memory" && (
+                <MemoryPanel memories={memories} onChanged={loadLiveState} />
+              )}
+            </div>
+          </main>
+        )}
       </div>
     </div>
   );
