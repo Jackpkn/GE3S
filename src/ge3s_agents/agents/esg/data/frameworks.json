@@ -1,0 +1,213 @@
+[
+  {
+    "requirement_id": "GRI-305-1",
+    "framework": "GRI",
+    "code": "GRI 305-1",
+    "pillar": "Environmental",
+    "title": "Direct (Scope 1) GHG emissions",
+    "mandatory": true,
+    "required_elements": [
+      "Gross Scope 1 emissions in metric tons of CO2e",
+      "Gases included in the calculation",
+      "Base year and consolidation approach",
+      "Source of emission factors and GWP rates"
+    ],
+    "reference": "GRI 305: Emissions 2016 — Disclosure 305-1"
+  },
+  {
+    "requirement_id": "GRI-305-2",
+    "framework": "GRI",
+    "code": "GRI 305-2",
+    "pillar": "Environmental",
+    "title": "Energy indirect (Scope 2) GHG emissions",
+    "mandatory": true,
+    "required_elements": [
+      "Gross location-based Scope 2 emissions in metric tons of CO2e",
+      "Gross market-based Scope 2 emissions where applicable",
+      "Methodology and grid emission factor source"
+    ],
+    "reference": "GRI 305: Emissions 2016 — Disclosure 305-2"
+  },
+  {
+    "requirement_id": "GRI-305-3",
+    "framework": "GRI",
+    "code": "GRI 305-3",
+    "pillar": "Environmental",
+    "title": "Other indirect (Scope 3) GHG emissions",
+    "mandatory": false,
+    "required_elements": [
+      "Gross Scope 3 emissions in metric tons of CO2e",
+      "Scope 3 categories and activities included",
+      "Calculation methodology and assumptions"
+    ],
+    "reference": "GRI 305: Emissions 2016 — Disclosure 305-3"
+  },
+  {
+    "requirement_id": "GRI-302-1",
+    "framework": "GRI",
+    "code": "GRI 302-1",
+    "pillar": "Environmental",
+    "title": "Energy consumption within the organization",
+    "mandatory": true,
+    "required_elements": [
+      "Total fuel consumption from non-renewable and renewable sources",
+      "Total electricity, heating, cooling, and steam consumed",
+      "Total energy consumption in joules or standardized energy units"
+    ],
+    "reference": "GRI 302: Energy 2016 — Disclosure 302-1"
+  },
+  {
+    "requirement_id": "GRI-403-9",
+    "framework": "GRI",
+    "code": "GRI 403-9",
+    "pillar": "Social",
+    "title": "Work-related injuries",
+    "mandatory": true,
+    "required_elements": [
+      "Number and rate of fatalities and high-consequence injuries",
+      "Number and rate of recordable work-related injuries",
+      "Total hours worked"
+    ],
+    "reference": "GRI 403: Occupational Health and Safety 2018 — Disclosure 403-9"
+  },
+  {
+    "requirement_id": "GRI-2-9",
+    "framework": "GRI",
+    "code": "GRI 2-9",
+    "pillar": "Governance",
+    "title": "Governance structure and composition",
+    "mandatory": true,
+    "required_elements": [
+      "Highest governance body and sustainability oversight committees",
+      "Composition metrics (independence, tenure, gender/diversity)"
+    ],
+    "reference": "GRI 2: General Disclosures 2021 — Disclosure 2-9"
+  },
+  {
+    "requirement_id": "ESRS-E1-1",
+    "framework": "ESRS",
+    "code": "ESRS E1-1",
+    "pillar": "Environmental",
+    "title": "Transition plan for climate change mitigation",
+    "mandatory": true,
+    "required_elements": [
+      "1.5C / Paris Agreement compatibility explanation",
+      "Decarbonization levers and key planned actions",
+      "CapEx/OpEx resources allocated to transition plan",
+      "Governance approval of the transition plan"
+    ],
+    "reference": "EU ESRS E1 Climate Change — Disclosure Requirement E1-1"
+  },
+  {
+    "requirement_id": "ESRS-E1-4",
+    "framework": "ESRS",
+    "code": "ESRS E1-4",
+    "pillar": "Environmental",
+    "title": "Targets related to climate change mitigation and adaptation",
+    "mandatory": true,
+    "required_elements": [
+      "Absolute or intensity GHG reduction targets with base year and target year",
+      "Scope coverage (Scope 1, 2, and 3)",
+      "Scientific basis or methodology behind targets"
+    ],
+    "reference": "EU ESRS E1 Climate Change — Disclosure Requirement E1-4"
+  },
+  {
+    "requirement_id": "ESRS-E1-6",
+    "framework": "ESRS",
+    "code": "ESRS E1-6",
+    "pillar": "Environmental",
+    "title": "Gross Scopes 1, 2, 3 and Total GHG emissions",
+    "mandatory": true,
+    "required_elements": [
+      "Gross Scope 1 emissions in tCO2e",
+      "Both location-based and market-based Scope 2 emissions",
+      "Gross Scope 3 emissions by significant category",
+      "Total GHG emissions and GHG intensity per net revenue"
+    ],
+    "reference": "EU ESRS E1 Climate Change — Disclosure Requirement E1-6"
+  },
+  {
+    "requirement_id": "ESRS-S1-14",
+    "framework": "ESRS",
+    "code": "ESRS S1-14",
+    "pillar": "Social",
+    "title": "Health and safety metrics",
+    "mandatory": true,
+    "required_elements": [
+      "Percentage of workforce covered by health and safety management system",
+      "Number and rate of recordable work-related accidents and fatalities",
+      "Days lost to work-related injuries"
+    ],
+    "reference": "EU ESRS S1 Own Workforce — Disclosure Requirement S1-14"
+  },
+  {
+    "requirement_id": "ESRS-G1-1",
+    "framework": "ESRS",
+    "code": "ESRS G1-1",
+    "pillar": "Governance",
+    "title": "Business conduct policies and corporate culture",
+    "mandatory": true,
+    "required_elements": [
+      "Anti-corruption and bribery policies",
+      "Whistleblower protection mechanisms",
+      "Board/management oversight of business conduct"
+    ],
+    "reference": "EU ESRS G1 Business Conduct — Disclosure Requirement G1-1"
+  },
+  {
+    "requirement_id": "SASB-GHG-110A",
+    "framework": "SASB",
+    "code": "SASB 110a.1",
+    "pillar": "Environmental",
+    "title": "Gross global Scope 1 emissions and emissions-limiting regulations",
+    "mandatory": true,
+    "required_elements": [
+      "Gross global Scope 1 emissions in metric tons CO2e",
+      "Percentage covered under emissions-limiting regulations",
+      "Discussion of short- and long-term emissions reduction strategy"
+    ],
+    "reference": "ISSB / SASB Standards — Greenhouse Gas Emissions (110a)"
+  },
+  {
+    "requirement_id": "SASB-ENG-130A",
+    "framework": "SASB",
+    "code": "SASB 130a.1",
+    "pillar": "Environmental",
+    "title": "Energy management (total energy, grid, and renewable share)",
+    "mandatory": true,
+    "required_elements": [
+      "Total energy consumed in GJ or standardized units",
+      "Percentage grid electricity",
+      "Percentage renewable energy"
+    ],
+    "reference": "ISSB / SASB Standards — Energy Management (130a)"
+  },
+  {
+    "requirement_id": "SASB-WAT-140A",
+    "framework": "SASB",
+    "code": "SASB 140a.1",
+    "pillar": "Environmental",
+    "title": "Water withdrawal and consumption in water-stressed regions",
+    "mandatory": false,
+    "required_elements": [
+      "Total water withdrawn and consumed",
+      "Percentage in regions with High or Extremely High Baseline Water Stress"
+    ],
+    "reference": "ISSB / SASB Standards — Water & Wastewater Management (140a)"
+  },
+  {
+    "requirement_id": "SASB-OHS-320A",
+    "framework": "SASB",
+    "code": "SASB 320a.1",
+    "pillar": "Social",
+    "title": "Workforce health and safety (TRIR and fatality rate)",
+    "mandatory": true,
+    "required_elements": [
+      "Total recordable incident rate (TRIR) for direct employees and contractors",
+      "Fatality rate",
+      "Near-miss frequency rate where tracked"
+    ],
+    "reference": "ISSB / SASB Standards — Workforce Health & Safety (320a)"
+  }
+]

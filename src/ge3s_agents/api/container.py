@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ge3s_agents.agents.esg import register_esg_agents
 from ge3s_agents.agents.ghg import register_ghg_agents
 from ge3s_agents.agents.sdm import register_sdm_agents
 from ge3s_agents.core.config import Settings, get_settings
@@ -25,11 +26,16 @@ class AppContainer:
     orchestrator: AgentOrchestrator
 
 
-def build_default_registry(*, ef_catalog_path: str | None = None) -> AgentRegistry:
+def build_default_registry(
+    *,
+    ef_catalog_path: str | None = None,
+    esg_framework_path: str | None = None,
+) -> AgentRegistry:
     """Register all active GE3S domain agents across tools."""
     registry = AgentRegistry()
     register_ghg_agents(registry, ef_catalog_path=ef_catalog_path)
     register_sdm_agents(registry)
+    register_esg_agents(registry, esg_framework_path=esg_framework_path)
     return registry
 
 
@@ -46,6 +52,7 @@ def build_container(
     active_store = store or SQLiteRunLogStore(cfg.ge3s_audit_db_path)
     active_registry = registry or build_default_registry(
         ef_catalog_path=cfg.ge3s_ef_catalog_path,
+        esg_framework_path=cfg.ge3s_esg_framework_path,
     )
     orchestrator = AgentOrchestrator(
         registry=active_registry,

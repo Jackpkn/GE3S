@@ -167,6 +167,41 @@ def score_sdm_normalisation(case: EvalCase, run: RunEnvelope) -> tuple[bool, boo
     return passed, hallucinated, notes
 
 
+def score_esg_gap_analysis(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool, list[str]]:
+    """Evaluate ESG Gap Analysis framework coverage, gap accuracy, and catalog grounding."""
+    notes: list[str] = []
+    output = run.output
+    expected = case.expected
+    gaps = output.get("gaps", [])
+    status_by_id = {g.get("requirement_id"): g.get("status") for g in gaps}
+    passed = True
+
+    for fw in expected.get("required_frameworks", []):
+        if fw not in output.get("frameworks_evaluated", []):
+            passed = False
+            notes.append(f"Missing framework '{fw}' in evaluation output.")
+
+    for req_id in expected.get("expected_missing_ids", []):
+        if status_by_id.get(req_id) != "missing":
+            passed = False
+            notes.append(
+                f"Expected requirement '{req_id}' to be 'missing', got '{status_by_id.get(req_id)}'"
+            )
+
+    for req_id in expected.get("expected_compliant_ids", []):
+        if status_by_id.get(req_id) not in ("compliant", "partial"):
+            passed = False
+            notes.append(
+                f"Expected requirement '{req_id}' to be covered, got '{status_by_id.get(req_id)}'"
+            )
+
+    hallucinated = any("unverified requirement_id" in w.lower() for w in run.warnings)
+    if hallucinated:
+        notes.append("Model returned an unverified ESG requirement ID.")
+
+    return passed, hallucinated, notes
+
+
 def build_default_scorer_registry() -> ScorerRegistry:
     """Create a ScorerRegistry pre-loaded with all active domain scorers."""
     registry = ScorerRegistry()
@@ -174,4 +209,5 @@ def build_default_scorer_registry() -> ScorerRegistry:
     registry.register("ghg.report_narrative", score_report_narrative)
     registry.register("sdm.data_validation", score_sdm_validation)
     registry.register("sdm.data_normalisation", score_sdm_normalisation)
+    registry.register("esg.gap_analysis", score_esg_gap_analysis)
     return registry

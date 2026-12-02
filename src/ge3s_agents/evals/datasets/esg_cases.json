@@ -1,0 +1,68 @@
+[
+  {
+    "case_id": "esg-gap-01",
+    "agent_name": "esg.gap_analysis",
+    "description": "Multi-framework GRI + ESRS environmental gap check with missing transition plan",
+    "payload": {
+      "organization_label": "Client Industrial Group B",
+      "reporting_year": 2024,
+      "industry_sector": "Logistics & Warehousing",
+      "frameworks": ["GRI", "ESRS"],
+      "pillars": ["Environmental"],
+      "client_responses": [
+        {
+          "topic": "Direct Scope 1 GHG Emissions",
+          "disclosure_code_hint": "GRI 305-1",
+          "response_text": "Gross Scope 1 emissions in 2024 were 420.5 tCO2e covering CO2, CH4, and N2O under operational control, with 2022 base year, using IPCC 2019 emission factors and AR6 GWP100 values.",
+          "evidence_refs": ["ghg_inventory_2024.xlsx"],
+          "metrics": {"scope_1_tco2e": 420.5, "base_year": 2022}
+        },
+        {
+          "topic": "Purchased Electricity Scope 2",
+          "disclosure_code_hint": "GRI 305-2",
+          "response_text": "Location-based Scope 2 electricity emissions were 310.0 tCO2e calculated using IEA 2024 UAE grid factors. Market-based Scope 2 was not yet calculated.",
+          "evidence_refs": ["dewa_bills_2024.pdf"],
+          "metrics": {"scope_2_location_tco2e": 310.0}
+        }
+      ]
+    },
+    "expected": {
+      "required_frameworks": ["GRI", "ESRS"],
+      "expected_compliant_ids": ["GRI-305-1", "GRI-305-2"],
+      "expected_missing_ids": ["ESRS-E1-1", "ESRS-E1-4"]
+    }
+  },
+  {
+    "case_id": "esg-gap-02",
+    "agent_name": "esg.gap_analysis",
+    "description": "SASB Environmental & Social check with Scope 1 and OHS submitted, missing Water",
+    "payload": {
+      "organization_label": "Client Manufacturing Co C",
+      "reporting_year": 2024,
+      "industry_sector": "Light Manufacturing",
+      "frameworks": ["SASB"],
+      "pillars": ["Environmental", "Social"],
+      "client_responses": [
+        {
+          "topic": "Global Scope 1 Emissions & Strategy",
+          "disclosure_code_hint": "SASB 110a.1",
+          "response_text": "Global Scope 1 emissions totalled 1,240 tCO2e in 2024; 0% falls under emissions-limiting cap-and-trade regulations. Short-term strategy transitions diesel forklifts to electric by 2026.",
+          "evidence_refs": ["scope1_audit_2024.pdf"],
+          "metrics": {"scope_1_tco2e": 1240.0, "regulated_pct": 0.0}
+        },
+        {
+          "topic": "Workforce Occupational Health & Safety",
+          "disclosure_code_hint": "SASB 320a.1",
+          "response_text": "Direct employee TRIR was 0.85 and contractor TRIR was 1.10 with 0 fatalities across 1.4 million hours worked; near-miss frequency rate was 3.2.",
+          "evidence_refs": ["hse_annual_2024.pdf"],
+          "metrics": {"trir_employees": 0.85, "fatalities": 0}
+        }
+      ]
+    },
+    "expected": {
+      "required_frameworks": ["SASB"],
+      "expected_compliant_ids": ["SASB-GHG-110A", "SASB-OHS-320A"],
+      "expected_missing_ids": ["SASB-WAT-140A", "SASB-ENG-130A"]
+    }
+  }
+]

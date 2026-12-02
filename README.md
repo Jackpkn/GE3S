@@ -12,6 +12,8 @@ Production orchestration service and task-specific AI agents for the **GE3S Plat
 - **SDM Agents (`agents/sdm/` — Month 2–3):**
   - `sdm.data_normalisation`: Frontier-LLM semantic header/unit/period mapping paired with deterministic physical unit conversion (`core/units.py`).
   - `sdm.data_validation`: Deterministic missing-field, duplicate, range, unit-policy, and MAD outlier detection enriched with context-specific LLM remediation guidance.
+- **ESG Rating Agents (`agents/esg/` — Month 3–4):**
+  - `esg.gap_analysis`: Pluggable GRI, SASB, and ESRS disclosure benchmarking with catalog-ID grounding and deterministic framework readiness scoring.
 - **GE3S AI API (`api/v1/`):** Versioned FastAPI endpoints authenticated via constant-time `X-API-Key` verification, keeping task agents decoupled from the conversational layer.
 - **Evaluation Harness (`evals/`):** Automated accuracy, hallucination rate, latency (avg/p95), and token/credit benchmarking against anonymised datasets.
 

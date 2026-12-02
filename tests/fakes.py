@@ -65,8 +65,115 @@ class FakeLLMProvider:
         )
 
 
+def _mock_sdm_normalisation() -> dict[str, Any]:
+    return {
+        "field_mappings": [
+            {
+                "source_field": "Site Code",
+                "target_field": "facility_id",
+                "rationale": "Facility identifier column.",
+            },
+            {
+                "source_field": "Billing Month",
+                "target_field": "period",
+                "rationale": "Monthly reporting period.",
+            },
+            {
+                "source_field": "Utility Metric",
+                "target_field": "kpi_name",
+                "rationale": "KPI name column.",
+            },
+            {
+                "source_field": "Consumption",
+                "target_field": "value",
+                "detected_unit": "mwh",
+                "target_unit": "kwh",
+                "rationale": "Energy quantity converted from MWh to kWh.",
+            },
+            {
+                "source_field": "Units",
+                "target_field": "unit",
+                "rationale": "Source unit label.",
+            },
+            {
+                "source_field": "Location",
+                "target_field": "region",
+                "rationale": "Facility region.",
+            },
+        ],
+        "value_translations": [
+            {"target_field": "period", "raw_value": "Jan 2024", "canonical_value": "2024-01"},
+            {"target_field": "period", "raw_value": "Feb 2024", "canonical_value": "2024-02"},
+            {
+                "target_field": "kpi_name",
+                "raw_value": "Grid Power",
+                "canonical_value": "grid_electricity",
+            },
+            {"target_field": "unit", "raw_value": "Megawatt-hours", "canonical_value": "mwh"},
+            {"target_field": "region", "raw_value": "Dubai, UAE", "canonical_value": "UAE"},
+        ],
+        "unmapped_fields": [],
+        "summary": (
+            "Mapped heterogeneous site utility headers to SDM schema and converted MWh to kWh."
+        ),
+    }
+
+
+def _mock_sdm_validation(prompt: str) -> dict[str, Any]:
+    findings = json.loads(prompt).get("findings", [])
+    remediations = [
+        {
+            "finding_id": f["finding_id"],
+            "explanation": f"Row {f['row_index']} triggered {f['issue_type']} on {f['field']}.",
+            "suggested_fix": f"Correct {f['field']} on row {f['row_index']} before reporting.",
+        }
+        for f in findings
+    ]
+    summary = (
+        "Dataset passed all validation rules and is ready for reporting."
+        if not findings
+        else f"Detected {len(findings)} data quality issue(s) blocking report submission."
+    )
+    return {"remediations": remediations, "executive_summary": summary}
+
+
+def _mock_esg_gap_eval(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    reqs = data.get("requirements", [])
+    hint_codes = {
+        (r.get("disclosure_code_hint") or "").strip().lower()
+        for r in data.get("client_responses", [])
+    }
+    assessments = []
+    for req in reqs:
+        covered = req["code"].strip().lower() in hint_codes
+        assessments.append(
+            {
+                "requirement_id": req["requirement_id"],
+                "status": "compliant" if covered else "missing",
+                "priority": "low" if covered else ("critical" if req["mandatory"] else "medium"),
+                "matched_topics": [req["title"]] if covered else [],
+                "missing_elements": [] if covered else req["required_elements"][:2],
+                "rationale": (
+                    f"Disclosure evidence covers {req['code']}."
+                    if covered
+                    else f"No disclosure submitted for {req['code']}."
+                ),
+                "recommended_action": (
+                    f"Maintain audit trail for {req['code']}."
+                    if covered
+                    else f"Collect and report evidence for {req['code']}."
+                ),
+            }
+        )
+    return {
+        "assessments": assessments,
+        "executive_summary": f"Evaluated {len(reqs)} ESG disclosure requirements.",
+    }
+
+
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
-    """Provide valid structured fixtures for GHG and SDM agents during offline tests."""
+    """Provide valid structured fixtures for GHG, SDM, and ESG agents in offline tests."""
     name = response_model.__name__
     if name == "_LLMEFChoice":
         return {
@@ -75,84 +182,11 @@ def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict
             "rationale": "Chiller cooling gas top-up maps to IPCC R-410A fugitive factor.",
         }
     if name == "_LLMNormalisationPlan":
-        return {
-            "field_mappings": [
-                {
-                    "source_field": "Site Code",
-                    "target_field": "facility_id",
-                    "rationale": "Facility identifier column.",
-                },
-                {
-                    "source_field": "Billing Month",
-                    "target_field": "period",
-                    "rationale": "Monthly reporting period.",
-                },
-                {
-                    "source_field": "Utility Metric",
-                    "target_field": "kpi_name",
-                    "rationale": "KPI name column.",
-                },
-                {
-                    "source_field": "Consumption",
-                    "target_field": "value",
-                    "detected_unit": "mwh",
-                    "target_unit": "kwh",
-                    "rationale": "Energy quantity converted from MWh to kWh.",
-                },
-                {
-                    "source_field": "Units",
-                    "target_field": "unit",
-                    "rationale": "Source unit label.",
-                },
-                {
-                    "source_field": "Location",
-                    "target_field": "region",
-                    "rationale": "Facility region.",
-                },
-            ],
-            "value_translations": [
-                {"target_field": "period", "raw_value": "Jan 2024", "canonical_value": "2024-01"},
-                {"target_field": "period", "raw_value": "Feb 2024", "canonical_value": "2024-02"},
-                {
-                    "target_field": "kpi_name",
-                    "raw_value": "Grid Power",
-                    "canonical_value": "grid_electricity",
-                },
-                {
-                    "target_field": "unit",
-                    "raw_value": "Megawatt-hours",
-                    "canonical_value": "mwh",
-                },
-                {
-                    "target_field": "region",
-                    "raw_value": "Dubai, UAE",
-                    "canonical_value": "UAE",
-                },
-            ],
-            "unmapped_fields": [],
-            "summary": (
-                "Mapped heterogeneous site utility headers to SDM schema and converted MWh to kWh."
-            ),
-        }
+        return _mock_sdm_normalisation()
     if name == "_LLMValidationReview":
-        data = json.loads(prompt)
-        findings = data.get("findings", [])
-        remediations = [
-            {
-                "finding_id": f["finding_id"],
-                "explanation": (
-                    f"Row {f['row_index']} triggered {f['issue_type']} on field {f['field']}."
-                ),
-                "suggested_fix": f"Correct {f['field']} on row {f['row_index']} before reporting.",
-            }
-            for f in findings
-        ]
-        summary = (
-            "Dataset passed all validation rules and is ready for reporting."
-            if not findings
-            else f"Detected {len(findings)} data quality issue(s) blocking report submission."
-        )
-        return {"remediations": remediations, "executive_summary": summary}
+        return _mock_sdm_validation(prompt)
+    if name == "_LLMGapEvaluation":
+        return _mock_esg_gap_eval(prompt)
     return {
         "sections": [
             {
