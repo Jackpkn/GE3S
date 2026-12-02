@@ -96,3 +96,17 @@
   scrollbar-width: thin;
   scrollbar-color: oklch(0.85 0.008 160) transparent;
 }
+
+.katex-display {
+  margin: 0.9rem 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid oklch(0.912 0.008 158 / 0.8);
+  background: oklch(0.968 0.005 155 / 0.7);
+  padding: 0.85rem 1.1rem;
+}
+
+.katex-display > .katex {
+  font-size: 0.96em;
+}

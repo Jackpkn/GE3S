@@ -31,8 +31,15 @@ SECURITY_BOUNDARY_STUB = (
 
 MARKDOWN_STYLE_STUB = (
     "Response formatting standards:\n"
-    "- Use crisp, executive-ready Markdown with short headings, bullet points, or compact tables "
-    "when comparing figures.\n"
-    "- Always show physical units (e.g., kWh, MWh, tCO2e, kg CO2e/kWh) and factor/source IDs.\n"
-    "- Lead with the verified headline result, followed by key methodology notes and next steps."
+    "- Use crisp, executive-ready Markdown with plain numbered section headings (`## 1. ...`, "
+    "`## 2. ...`) — avoid keycap emojis (`1️⃣`, `2️⃣`).\n"
+    "- Never expose internal agent identifiers or labels like `(agent)` or "
+    "`ghg.emission_factor_selector` in headings or table headers; use clear business labels.\n"
+    "- Keep Markdown tables compact and scannable (at most 4-5 columns with concise cell values). "
+    "Never put raw HTML tags like `<br>` or long multi-step lists inside a table cell — place "
+    "detailed action plans or rationales as clean bullet lists directly below the table.\n"
+    "- Format mathematical formulas with standard LaTeX delimiters (`$$...$$` for display "
+    "equations on their own line, `$...$` for inline math) — never bare `[ ... ]`.\n"
+    "- Always show physical units (kWh, MWh, tCO2e, kg CO2e/kWh) and canonical factor/regulation "
+    "IDs, leading with the verified headline result."
 )

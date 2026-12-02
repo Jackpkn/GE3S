@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/jetbrains-mono";
 import "@fontsource-variable/plus-jakarta-sans";
+import "katex/dist/katex.min.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 

@@ -142,6 +142,9 @@ export function ChatView({
               const existing = prev.agent_runs ?? (prev.agent_run ? [prev.agent_run] : []);
               const alreadyPresent = existing.some((r) => r.run_id === evt.data.agent_run.run_id);
               const nextRuns = alreadyPresent ? existing : [...existing, evt.data.agent_run];
+              const mergedWarnings = Array.from(
+                new Set([...(prev.warnings ?? []), ...(evt.data.warnings ?? [])]),
+              );
               return {
                 ...prev,
                 invoked_agent: prev.invoked_agent ?? evt.data.invoked_agent,
@@ -149,7 +152,7 @@ export function ChatView({
                 agent_run: prev.agent_run ?? evt.data.agent_run,
                 agent_runs: nextRuns,
                 schema_repairs: (prev.schema_repairs ?? 0) + (evt.data.repaired ? 1 : 0),
-                warnings: evt.data.warnings,
+                warnings: mergedWarnings,
               };
             });
             break;

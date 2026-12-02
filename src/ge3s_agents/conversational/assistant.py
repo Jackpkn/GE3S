@@ -174,12 +174,13 @@ class GE3SAIConversationalLayer:
         synth_built = CONVERSATIONAL_SYNTHESIS_PROMPT.build(
             dynamic_sections=self._synthesis_sections(ctx, runs, clarifications)
         )
+        synth_max_tokens = min(4096, 1536 + (len(runs) - 1) * 1024)
         synth_res = await self._llm.generate_structured(
             system_prompt=synth_built.system_prompt,
             user_prompt=synth_built.user_prompt,
             response_model=_SynthesizedReply,
             tier="fast",
-            max_tokens=1536,
+            max_tokens=synth_max_tokens,
             temperature=0.0,
             enable_cache=synth_built.enable_cache,
         )
@@ -480,6 +481,7 @@ class GE3SAIConversationalLayer:
         synth_built = CONVERSATIONAL_SYNTHESIS_STREAM_PROMPT.build(
             dynamic_sections=self._synthesis_sections(ctx, runs, clarifications)
         )
+        synth_max_tokens = min(4096, 1536 + (len(runs) - 1) * 1024)
         synth_usage, synth_credits = TokenUsage(), 0.0
         parts: list[str] = []
         async for chunk in self._llm.stream_text(
@@ -487,7 +489,7 @@ class GE3SAIConversationalLayer:
             user_prompt=synth_built.user_prompt,
             enable_cache=synth_built.enable_cache,
             tier="fast",
-            max_tokens=1536,
+            max_tokens=synth_max_tokens,
             temperature=0.0,
         ):
             if chunk.delta:
