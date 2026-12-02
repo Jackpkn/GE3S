@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import pytest
 
+from ge3s_agents.core.config import Settings
 from ge3s_agents.core.exceptions import AuthenticationError
 from ge3s_agents.core.security import scrub_pii, verify_api_key
 from ge3s_agents.llm.base import TokenUsage
 from ge3s_agents.llm.pricing import (
-    build_default_credit_estimates,
+    build_credit_estimates,
     estimate_ai_credits,
     estimate_cost_usd,
 )
+from ge3s_agents.orchestration.store import AgentObservedStats
 
 
 def test_verify_api_key_accepts_valid_and_returns_fingerprint() -> None:
@@ -47,14 +49,38 @@ def test_scrub_pii_redacts_sensitive_fields_without_corrupting_ghg_numbers() -> 
     assert cleaned["period"] == "2024-01-15"
 
 
-def test_credit_pricing_and_tier_allocations() -> None:
+def test_production_settings_reject_default_dev_api_key() -> None:
+    with pytest.raises(ValueError, match="GE3S_API_KEYS"):
+        Settings(ge3s_environment="production", ge3s_api_keys="dev-ge3s-local-key")
+
+    cfg = Settings(ge3s_environment="production", ge3s_api_keys="prod-key-abc123")
+    assert cfg.parsed_api_keys == ["prod-key-abc123"]
+
+
+def test_credit_pricing_and_live_observed_blending() -> None:
     usage = TokenUsage(input_tokens=1000, output_tokens=500)
     cost = estimate_cost_usd("claude-sonnet-4-6", usage)
     assert cost == pytest.approx(0.0105, rel=1e-4)
     assert estimate_ai_credits(cost) == pytest.approx(10.5, rel=1e-4)
 
-    profiles, tiers = build_default_credit_estimates()
-    assert len(profiles) >= 5
+    observed = [
+        AgentObservedStats(
+            agent_name="ghg.report_narrative",
+            run_count=4,
+            avg_input_tokens=1500.0,
+            avg_output_tokens=600.0,
+            avg_cost_usd=0.0135,
+            avg_ai_credits=13.5,
+            avg_latency_ms=1450.0,
+        )
+    ]
+    usd_per_credit, profiles, tiers = build_credit_estimates(observed_stats=observed)
+    assert usd_per_credit == 0.001
+    narrative_profile = next(p for p in profiles if p.agent_name == "ghg.report_narrative")
+    assert narrative_profile.source == "observed"
+    assert narrative_profile.observed_runs == 4
+    assert narrative_profile.est_credits_per_run == 13.5
+
     tier_names = [t.tier for t in tiers]
     assert tier_names == ["Starter", "Professional", "Enterprise"]
     assert tiers[0].recommended_credit_allowance < tiers[1].recommended_credit_allowance

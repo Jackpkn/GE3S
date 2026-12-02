@@ -24,10 +24,10 @@ class AppContainer:
     orchestrator: AgentOrchestrator
 
 
-def build_default_registry() -> AgentRegistry:
+def build_default_registry(*, ef_catalog_path: str | None = None) -> AgentRegistry:
     """Register all active GE3S domain agents across tools."""
     registry = AgentRegistry()
-    register_ghg_agents(registry)
+    register_ghg_agents(registry, ef_catalog_path=ef_catalog_path)
     return registry
 
 
@@ -42,12 +42,15 @@ def build_container(
     cfg = settings or get_settings()
     active_llm = llm or create_llm_provider(cfg)
     active_store = store or SQLiteRunLogStore(cfg.ge3s_audit_db_path)
-    active_registry = registry or build_default_registry()
+    active_registry = registry or build_default_registry(
+        ef_catalog_path=cfg.ge3s_ef_catalog_path,
+    )
     orchestrator = AgentOrchestrator(
         registry=active_registry,
         llm=active_llm,
         store=active_store,
         max_retries=cfg.ge3s_max_retries,
+        pricing_config_path=cfg.ge3s_pricing_config_path,
     )
     return AppContainer(
         settings=cfg,

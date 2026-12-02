@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import math
@@ -9,10 +10,11 @@ from pathlib import Path
 
 from ge3s_agents.api.container import build_container
 from ge3s_agents.evals.schemas import CaseOutcome, EvalCase, EvalSummary
-from ge3s_agents.evals.scorers import score_case
+from ge3s_agents.evals.scorers import ScorerRegistry, build_default_scorer_registry
 from ge3s_agents.orchestration.graph import AgentOrchestrator
 
-DEFAULT_GHG_DATASET = Path(__file__).parent / "datasets" / "ghg_cases.json"
+DATASETS_DIR = Path(__file__).parent / "datasets"
+DEFAULT_GHG_DATASET = DATASETS_DIR / "ghg_cases.json"
 
 
 def _percentile(values: list[float], pct: float) -> float:
@@ -26,8 +28,14 @@ def _percentile(values: list[float], pct: float) -> float:
 class EvaluationHarness:
     """Runs anonymised benchmark suites through the live or mocked orchestrator."""
 
-    def __init__(self, orchestrator: AgentOrchestrator) -> None:
+    def __init__(
+        self,
+        orchestrator: AgentOrchestrator,
+        *,
+        scorers: ScorerRegistry | None = None,
+    ) -> None:
         self._orchestrator = orchestrator
+        self._scorers = scorers or build_default_scorer_registry()
 
     async def run_cases(
         self,
@@ -43,7 +51,7 @@ class EvaluationHarness:
                 payload=case.payload,
                 caller_id=f"eval:{dataset_name}",
             )
-            outcomes.append(score_case(case, run))
+            outcomes.append(self._scorers.score(case, run))
 
         total = len(outcomes)
         passed = sum(1 for o in outcomes if o.passed_accuracy)
@@ -70,11 +78,28 @@ class EvaluationHarness:
         return await self.run_cases(cases, dataset_name=dataset_path.stem)
 
 
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run GE3S agent evaluation datasets.")
+    parser.add_argument(
+        "--dataset",
+        type=Path,
+        action="append",
+        help="Path to one or more JSON eval datasets (defaults to all bundled datasets).",
+    )
+    return parser.parse_args()
+
+
 async def _run_cli() -> None:
+    args = _parse_args()
+    paths = args.dataset or sorted(DATASETS_DIR.glob("*.json"))
     container = build_container()
     harness = EvaluationHarness(container.orchestrator)
-    summary = await harness.run_dataset(DEFAULT_GHG_DATASET)
-    print(summary.model_dump_json(indent=2))
+
+    summaries = [await harness.run_dataset(path) for path in paths]
+    if len(summaries) == 1:
+        print(summaries[0].model_dump_json(indent=2))
+    else:
+        print(json.dumps([s.model_dump() for s in summaries], indent=2))
 
 
 if __name__ == "__main__":

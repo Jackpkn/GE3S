@@ -58,6 +58,16 @@ def create_app(
     application.add_middleware(RequestContextMiddleware)
     application.include_router(api_v1_router, prefix=cfg.api_v1_prefix)
 
+    @application.get("/", include_in_schema=False)
+    async def root() -> dict[str, object]:
+        return {
+            "service": cfg.project_name,
+            "version": __version__,
+            "docs": "/docs" if docs_enabled else None,
+            "health": f"{cfg.api_v1_prefix}/health",
+            "agents": f"{cfg.api_v1_prefix}/agents",
+        }
+
     @application.exception_handler(GE3SAgentError)
     async def handle_domain_error(_request: Request, exc: GE3SAgentError) -> JSONResponse:
         return JSONResponse(
@@ -80,7 +90,7 @@ def run() -> None:
     uvicorn.run(
         "ge3s_agents.main:create_app",
         factory=True,
-        host="0.0.0.0",
-        port=8000,
+        host=cfg.ge3s_host,
+        port=cfg.ge3s_port,
         reload=cfg.ge3s_environment == "development",
     )

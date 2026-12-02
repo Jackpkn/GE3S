@@ -1,11 +1,41 @@
-"""Reusable accuracy and hallucination scorers for GE3S agent outputs."""
+"""Extensible scorer registry for GE3S domain agent evaluation."""
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
 
 from ge3s_agents.evals.schemas import CaseOutcome, EvalCase
 from ge3s_agents.orchestration.state import RunEnvelope
+
+ScorerFn = Callable[[EvalCase, RunEnvelope], tuple[bool, bool, list[str]]]
+
+
+class ScorerRegistry:
+    """Maps canonical agent names to domain accuracy & hallucination scorers."""
+
+    def __init__(self) -> None:
+        self._scorers: dict[str, ScorerFn] = {}
+
+    def register(self, agent_name: str, scorer: ScorerFn) -> None:
+        self._scorers[agent_name] = scorer
+
+    def score(self, case: EvalCase, run: RunEnvelope) -> CaseOutcome:
+        scorer = self._scorers.get(case.agent_name)
+        if scorer is None:
+            passed, hallucinated, notes = True, False, ["No domain scorer registered."]
+        else:
+            passed, hallucinated, notes = scorer(case, run)
+
+        return CaseOutcome(
+            case_id=case.case_id,
+            agent_name=case.agent_name,
+            passed_accuracy=passed,
+            hallucination_detected=hallucinated,
+            latency_ms=run.telemetry.latency_ms,
+            total_tokens=run.telemetry.usage.total_tokens,
+            ai_credits=run.telemetry.ai_credits,
+            notes=notes,
+        )
 
 
 def score_ef_selector(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool, list[str]]:
@@ -68,25 +98,9 @@ def score_report_narrative(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool
     return passed, hallucinated, notes
 
 
-def score_case(case: EvalCase, run: RunEnvelope) -> CaseOutcome:
-    """Dispatch case scoring to the appropriate domain evaluator."""
-    scorers: dict[str, Any] = {
-        "ghg.emission_factor_selector": score_ef_selector,
-        "ghg.report_narrative": score_report_narrative,
-    }
-    scorer = scorers.get(case.agent_name)
-    if scorer is None:
-        passed, hallucinated, notes = True, False, ["No specialized scorer registered."]
-    else:
-        passed, hallucinated, notes = scorer(case, run)
-
-    return CaseOutcome(
-        case_id=case.case_id,
-        agent_name=case.agent_name,
-        passed_accuracy=passed,
-        hallucination_detected=hallucinated,
-        latency_ms=run.telemetry.latency_ms,
-        total_tokens=run.telemetry.usage.total_tokens,
-        ai_credits=run.telemetry.ai_credits,
-        notes=notes,
-    )
+def build_default_scorer_registry() -> ScorerRegistry:
+    """Create a ScorerRegistry pre-loaded with all active domain scorers."""
+    registry = ScorerRegistry()
+    registry.register("ghg.emission_factor_selector", score_ef_selector)
+    registry.register("ghg.report_narrative", score_report_narrative)
+    return registry

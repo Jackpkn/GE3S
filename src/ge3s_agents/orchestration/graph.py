@@ -32,10 +32,12 @@ class AgentOrchestrator:
         llm: LLMProvider,
         store: RunLogStore,
         max_retries: int = 3,
+        pricing_config_path: str | None = None,
     ) -> None:
         self._registry = registry
         self._llm = llm
         self._store = store
+        self._pricing_config_path = pricing_config_path
         self._graph = self._compile_graph(max_retries=max_retries)
 
     def _compile_graph(self, *, max_retries: int) -> Any:
@@ -84,8 +86,12 @@ class AgentOrchestrator:
     async def _finalize_node(self, state: OrchestratorState) -> dict[str, Any]:
         latency_ms = round((time.perf_counter() - state["started_at"]) * 1000, 2)
         usage = TokenUsage.model_validate(state.get("usage", {}))
-        cost_usd = estimate_cost_usd(state["model_id"], usage)
-        ai_credits = estimate_ai_credits(cost_usd)
+        cost_usd = estimate_cost_usd(
+            state["model_id"],
+            usage,
+            config_path=self._pricing_config_path,
+        )
+        ai_credits = estimate_ai_credits(cost_usd, config_path=self._pricing_config_path)
 
         record = RunAuditRecord(
             run_id=state["run_id"],

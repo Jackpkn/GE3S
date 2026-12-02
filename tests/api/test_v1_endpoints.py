@@ -7,7 +7,11 @@ import httpx
 AUTH_HEADERS = {"X-API-Key": "test-secret-key"}
 
 
-async def test_health_endpoint_returns_provider_metadata(api_client: httpx.AsyncClient) -> None:
+async def test_root_and_health_endpoints_return_metadata(api_client: httpx.AsyncClient) -> None:
+    root_res = await api_client.get("/")
+    assert root_res.status_code == 200
+    assert root_res.json()["docs"] == "/docs"
+
     res = await api_client.get("/api/v1/health")
     assert res.status_code == 200
     body = res.json()
