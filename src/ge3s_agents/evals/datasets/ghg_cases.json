@@ -1,0 +1,106 @@
+[
+  {
+    "case_id": "ghg-ef-01",
+    "agent_name": "ghg.emission_factor_selector",
+    "description": "UAE purchased grid electricity in MWh converted deterministically via IEA 2024",
+    "payload": {
+      "activity_description": "Purchased electricity for Dubai logistics hub",
+      "fuel_type": "grid_electricity",
+      "region": "Dubai",
+      "year": 2024,
+      "quantity": 120.0,
+      "unit": "MWh",
+      "preferred_source": "IEA",
+      "scope_hint": "Scope 2"
+    },
+    "expected": {
+      "ef_id": "IEA-2024-ELEC-UAE",
+      "source": "IEA",
+      "tco2e": 48.48
+    }
+  },
+  {
+    "case_id": "ghg-ef-02",
+    "agent_name": "ghg.emission_factor_selector",
+    "description": "US fleet diesel in gallons matched to EPA 2024 factor",
+    "payload": {
+      "activity_description": "Commercial delivery fleet fuel consumption",
+      "fuel_type": "diesel",
+      "region": "United States",
+      "year": 2024,
+      "quantity": 1000.0,
+      "unit": "gallons",
+      "preferred_source": "EPA",
+      "scope_hint": "Scope 1"
+    },
+    "expected": {
+      "ef_id": "EPA-2024-DIESEL-US",
+      "source": "EPA",
+      "tco2e": 10.2206
+    }
+  },
+  {
+    "case_id": "ghg-ef-03",
+    "agent_name": "ghg.emission_factor_selector",
+    "description": "India facility electricity matched to IEA India 2024 factor",
+    "payload": {
+      "activity_description": "Manufacturing plant grid power consumption",
+      "fuel_type": "grid_electricity",
+      "region": "India",
+      "year": 2024,
+      "quantity": 50000.0,
+      "unit": "kWh",
+      "preferred_source": "IEA",
+      "scope_hint": "Scope 2"
+    },
+    "expected": {
+      "ef_id": "IEA-2024-ELEC-IN",
+      "source": "IEA",
+      "tco2e": 35.8
+    }
+  },
+  {
+    "case_id": "ghg-ef-04",
+    "agent_name": "ghg.emission_factor_selector",
+    "description": "Ambiguous refrigerant leak description requiring LLM catalog disambiguation",
+    "payload": {
+      "activity_description": "Top-up of central chiller cooling gas after compressor maintenance",
+      "fuel_type": "cooling_gas_blend",
+      "region": "UAE",
+      "year": 2024,
+      "quantity": 5.0,
+      "unit": "kg",
+      "scope_hint": "Scope 1"
+    },
+    "expected": {
+      "ef_id": "IPCC-2024-R410A-GLOBAL",
+      "source": "IPCC",
+      "tco2e": 10.44
+    }
+  },
+  {
+    "case_id": "ghg-narrative-01",
+    "agent_name": "ghg.report_narrative",
+    "description": "Anonymised multi-scope GHG commentary with YoY decrease and hotspots",
+    "payload": {
+      "organization_label": "Client Logistics Group A",
+      "reporting_year": 2024,
+      "base_year": 2022,
+      "scope_1_tco2e": 420.5,
+      "scope_2_tco2e": 310.0,
+      "scope_3_tco2e": 269.5,
+      "prior_year_total_tco2e": 1100.0,
+      "target_reduction_pct": 15.0,
+      "audience": "executive",
+      "sections": ["executive_summary", "scope_1_analysis", "scope_2_analysis"],
+      "breakdowns": [
+        {"category": "Mobile Fleet Diesel", "scope": "Scope 1", "tco2e": 350.0, "yoy_change_pct": -6.5},
+        {"category": "Warehouse Grid Electricity", "scope": "Scope 2", "tco2e": 310.0, "yoy_change_pct": -11.2},
+        {"category": "Upstream Freight", "scope": "Scope 3", "tco2e": 269.5, "yoy_change_pct": -8.0}
+      ]
+    },
+    "expected": {
+      "required_sections": ["executive_summary", "scope_1_analysis", "scope_2_analysis"]
+    }
+  }
+]
