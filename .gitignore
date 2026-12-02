@@ -2,6 +2,15 @@
 .env
 .env.*
 !.env.example
+web/.env
+web/.env.*
+!web/.env.example
+
+# Node & Next.js (web/)
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
 
 # Python & uv
 .venv/
