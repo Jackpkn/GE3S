@@ -1,0 +1,56 @@
+[
+  {
+    "case_id": "climate-scenario-01",
+    "agent_name": "climate.risk_scenario",
+    "description": "Map coastal UAE port terminal and inland India plant across SSP2-4.5 and SSP5-8.5",
+    "payload": {
+      "organization_label": "Client Logistics & Metals Corp",
+      "scenarios": ["SSP2-4.5", "SSP5-8.5"],
+      "time_horizons": [2050],
+      "assets": [
+        {
+          "asset_id": "UAE-PORT-01",
+          "asset_type": "coastal_port_terminal",
+          "region": "UAE",
+          "coastal": true,
+          "water_intensive": false,
+          "replacement_value_usd": 45000000,
+          "annual_tco2e": 12500
+        },
+        {
+          "asset_id": "IN-PLANT-02",
+          "asset_type": "industrial_manufacturing_plant",
+          "region": "IN",
+          "coastal": false,
+          "water_intensive": true,
+          "replacement_value_usd": 28000000,
+          "annual_tco2e": 31000
+        }
+      ]
+    },
+    "expected": {
+      "expected_assessment_count": 4,
+      "required_asset_ids": ["UAE-PORT-01", "IN-PLANT-02"]
+    }
+  },
+  {
+    "case_id": "climate-radar-01",
+    "agent_name": "climate.regulatory_radar",
+    "description": "UAE aluminium exporter into EU must trigger UAE GHG Law, EU CBAM, and TCFD",
+    "payload": {
+      "client_profile": {
+        "organization_label": "Client Gulf Metals D",
+        "operating_regions": ["UAE"],
+        "export_markets": ["EU"],
+        "industry_sector": "Metals & Aluminium Smelting",
+        "product_categories": ["primary aluminium", "extruded aluminium billets"],
+        "annual_tco2e": 85000,
+        "listed_entity": true
+      }
+    },
+    "expected": {
+      "expected_applicable_ids": ["UAE-GHG-LAW-2024", "EU-CBAM-2026", "TCFD-IFRS-S2"],
+      "expected_not_applicable_ids": ["IN-CCTS-BRSR"]
+    }
+  }
+]

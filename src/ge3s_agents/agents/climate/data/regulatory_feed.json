@@ -1,0 +1,83 @@
+[
+  {
+    "regulation_id": "EU-CBAM-2026",
+    "name": "EU Carbon Border Adjustment Mechanism (CBAM)",
+    "jurisdiction": "EU",
+    "effective_date": "2026-01-01",
+    "status": "in_force",
+    "covered_sectors": ["steel", "aluminium", "cement", "fertilizers", "electricity", "hydrogen", "metals"],
+    "covered_regions": ["EU"],
+    "applies_to_exporters_into": ["EU"],
+    "key_obligations": [
+      "Embedded Scope 1 and applicable Scope 2 emissions reporting per imported product",
+      "Purchase and surrender of CBAM certificates priced at EU ETS allowance rates",
+      "Third-party verification of embedded emissions calculations"
+    ],
+    "source_url": "https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism_en"
+  },
+  {
+    "regulation_id": "UAE-GHG-LAW-2024",
+    "name": "UAE Federal Decree-Law No. 11 of 2024 on Reduction of Climate Change Effects",
+    "jurisdiction": "UAE",
+    "effective_date": "2025-05-30",
+    "status": "in_force",
+    "covered_sectors": ["all_operating_entities", "energy", "manufacturing", "logistics", "real_estate", "construction"],
+    "covered_regions": ["UAE"],
+    "applies_to_exporters_into": [],
+    "key_obligations": [
+      "Mandatory regular GHG emissions measurement, reporting, and verification (MRV)",
+      "Submission of emissions inventory data to UAE National Registry for Carbon Credits",
+      "Alignment with sector-level emissions reduction targets and adaptation plans",
+      "Administrative fines for non-reporting or inaccurate disclosures"
+    ],
+    "source_url": "https://www.moccae.gov.ae"
+  },
+  {
+    "regulation_id": "TCFD-IFRS-S2",
+    "name": "TCFD / ISSB IFRS S2 Climate-related Disclosures",
+    "jurisdiction": "GLOBAL",
+    "effective_date": "2024-01-01",
+    "status": "in_force",
+    "covered_sectors": ["listed_entities", "financial_services", "large_corporates", "energy", "manufacturing", "logistics"],
+    "covered_regions": ["GLOBAL", "UAE", "EU", "UK", "US", "IN"],
+    "applies_to_exporters_into": [],
+    "key_obligations": [
+      "Disclose climate governance oversight and risk management processes",
+      "Perform climate-related scenario analysis across physical and transition risks",
+      "Report Scope 1, Scope 2, and material Scope 3 GHG emissions and transition targets"
+    ],
+    "source_url": "https://www.ifrs.org/issued-standards/ifrs-sustainability-standards-navigator/ifrs-s2-climate-related-disclosures/"
+  },
+  {
+    "regulation_id": "IN-CCTS-BRSR",
+    "name": "India Carbon Credit Trading Scheme (CCTS) & SEBI BRSR Core",
+    "jurisdiction": "IN",
+    "effective_date": "2025-04-01",
+    "status": "phasing_in",
+    "covered_sectors": ["listed_entities", "steel", "cement", "aluminium", "manufacturing", "energy"],
+    "covered_regions": ["IN"],
+    "applies_to_exporters_into": [],
+    "key_obligations": [
+      "Reasonable assurance on BRSR Core ESG KPIs including GHG intensity for top listed entities",
+      "Compliance GHG emission intensity targets under CCTS for obligated energy-intensive sectors",
+      "Value-chain ESG disclosures for top listed companies"
+    ],
+    "source_url": "https://beeindia.gov.in"
+  },
+  {
+    "regulation_id": "EU-CSRD-ESRS",
+    "name": "EU Corporate Sustainability Reporting Directive (CSRD / ESRS E1)",
+    "jurisdiction": "EU",
+    "effective_date": "2025-01-01",
+    "status": "phasing_in",
+    "covered_sectors": ["large_corporates", "listed_entities", "manufacturing", "logistics", "financial_services"],
+    "covered_regions": ["EU"],
+    "applies_to_exporters_into": [],
+    "key_obligations": [
+      "Double materiality assessment covering financial and impact materiality",
+      "Mandatory ESRS E1 climate transition plan and Scope 1/2/3 disclosures",
+      "Limited assurance by an accredited statutory auditor"
+    ],
+    "source_url": "https://finance.ec.europa.eu/capital-markets-union-and-financial-markets/company-reporting-and-auditing/company-reporting/corporate-sustainability-reporting_en"
+  }
+]

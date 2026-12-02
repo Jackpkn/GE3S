@@ -202,6 +202,61 @@ def score_esg_gap_analysis(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool
     return passed, hallucinated, notes
 
 
+def score_climate_risk_scenario(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool, list[str]]:
+    """Evaluate IPCC climate scenario asset coverage and grounding."""
+    notes: list[str] = []
+    output = run.output
+    expected = case.expected
+    assessments = output.get("assessments", [])
+    passed = True
+
+    expected_count = expected.get("expected_assessment_count")
+    if expected_count is not None and len(assessments) != int(expected_count):
+        passed = False
+        notes.append(f"Expected {expected_count} assessments, got {len(assessments)}")
+
+    for asset_id in expected.get("required_asset_ids", []):
+        if not any(a.get("asset_id") == asset_id for a in assessments):
+            passed = False
+            notes.append(f"Missing required asset_id '{asset_id}'.")
+
+    hallucinated = any("unverified asset_id" in w.lower() for w in run.warnings)
+    if hallucinated:
+        notes.append("Model returned an unverified asset_id.")
+
+    return passed, hallucinated, notes
+
+
+def score_climate_regulatory_radar(
+    case: EvalCase,
+    run: RunEnvelope,
+) -> tuple[bool, bool, list[str]]:
+    """Evaluate Regulatory Radar applicability detection and feed grounding."""
+    notes: list[str] = []
+    output = run.output
+    expected = case.expected
+    by_id = {e.get("regulation_id"): e for e in output.get("exposures", [])}
+    passed = True
+
+    for reg_id in expected.get("expected_applicable_ids", []):
+        entry = by_id.get(reg_id)
+        if not entry or not entry.get("applicable"):
+            passed = False
+            notes.append(f"Expected regulation '{reg_id}' to be flagged applicable.")
+
+    for reg_id in expected.get("expected_not_applicable_ids", []):
+        entry = by_id.get(reg_id)
+        if entry and entry.get("applicable"):
+            passed = False
+            notes.append(f"Expected regulation '{reg_id}' to be non-applicable.")
+
+    hallucinated = any("unverified regulation_id" in w.lower() for w in run.warnings)
+    if hallucinated:
+        notes.append("Model returned an unverified regulation_id.")
+
+    return passed, hallucinated, notes
+
+
 def build_default_scorer_registry() -> ScorerRegistry:
     """Create a ScorerRegistry pre-loaded with all active domain scorers."""
     registry = ScorerRegistry()
@@ -210,4 +265,6 @@ def build_default_scorer_registry() -> ScorerRegistry:
     registry.register("sdm.data_validation", score_sdm_validation)
     registry.register("sdm.data_normalisation", score_sdm_normalisation)
     registry.register("esg.gap_analysis", score_esg_gap_analysis)
+    registry.register("climate.risk_scenario", score_climate_risk_scenario)
+    registry.register("climate.regulatory_radar", score_climate_regulatory_radar)
     return registry

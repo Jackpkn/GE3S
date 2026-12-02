@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     # Pluggable external data & pricing overrides
     ge3s_ef_catalog_path: str | None = None
     ge3s_esg_framework_path: str | None = None
+    ge3s_climate_scenarios_path: str | None = None
+    ge3s_regulatory_feed_path: str | None = None
     ge3s_pricing_config_path: str | None = None
 
     # Orchestration & persistence

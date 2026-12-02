@@ -1,0 +1,81 @@
+{
+  "scenarios": [
+    {
+      "scenario_id": "SSP1-1.9",
+      "name": "Very Low GHG Emissions (1.5C Paris Aligned)",
+      "warming_c_by_horizon": {"2030": 1.5, "2050": 1.6, "2100": 1.4},
+      "physical_risk_multiplier": 0.65,
+      "transition_risk_multiplier": 1.35,
+      "summary": "Rapid global decarbonisation reaching net-zero CO2 around 2050; high near-term policy/carbon-price transition pressure, lowest long-term physical hazard escalation."
+    },
+    {
+      "scenario_id": "SSP1-2.6",
+      "name": "Low GHG Emissions (Below 2C)",
+      "warming_c_by_horizon": {"2030": 1.5, "2050": 1.7, "2100": 1.8},
+      "physical_risk_multiplier": 0.75,
+      "transition_risk_multiplier": 1.2,
+      "summary": "Strong climate policies and clean-energy shift; moderate physical risk growth with substantial regulatory and market transition pressure."
+    },
+    {
+      "scenario_id": "SSP2-4.5",
+      "name": "Intermediate GHG Emissions (Current Policies Trajectory)",
+      "warming_c_by_horizon": {"2030": 1.5, "2050": 2.0, "2100": 2.7},
+      "physical_risk_multiplier": 1.0,
+      "transition_risk_multiplier": 1.0,
+      "summary": "Middle-of-the-road pathway with uneven policy action; material chronic heat and water stress alongside evolving regional carbon regulations."
+    },
+    {
+      "scenario_id": "SSP3-7.0",
+      "name": "High GHG Emissions (Regional Rivalry)",
+      "warming_c_by_horizon": {"2030": 1.5, "2050": 2.1, "2100": 3.6},
+      "physical_risk_multiplier": 1.25,
+      "transition_risk_multiplier": 0.8,
+      "summary": "Delayed global mitigation leading to severe chronic and acute physical hazards across vulnerable regions by mid-century."
+    },
+    {
+      "scenario_id": "SSP5-8.5",
+      "name": "Very High GHG Emissions (Fossil-Fuelled Development)",
+      "warming_c_by_horizon": {"2030": 1.6, "2050": 2.4, "2100": 4.4},
+      "physical_risk_multiplier": 1.45,
+      "transition_risk_multiplier": 0.65,
+      "summary": "Unabated fossil fuel growth causing severe extreme heat, sea-level rise, acute storm surge, and acute water scarcity."
+    }
+  ],
+  "regional_hazard_baselines": {
+    "UAE": {
+      "extreme_heat": 82,
+      "water_stress": 90,
+      "coastal_flooding": 68,
+      "cyclone_wind": 35,
+      "wildfire": 15
+    },
+    "IN": {
+      "extreme_heat": 80,
+      "water_stress": 82,
+      "coastal_flooding": 72,
+      "cyclone_wind": 70,
+      "wildfire": 40
+    },
+    "EU": {
+      "extreme_heat": 58,
+      "water_stress": 52,
+      "coastal_flooding": 55,
+      "cyclone_wind": 45,
+      "wildfire": 55
+    },
+    "US": {
+      "extreme_heat": 62,
+      "water_stress": 56,
+      "coastal_flooding": 65,
+      "cyclone_wind": 68,
+      "wildfire": 66
+    },
+    "GLOBAL": {
+      "extreme_heat": 65,
+      "water_stress": 65,
+      "coastal_flooding": 60,
+      "cyclone_wind": 55,
+      "wildfire": 48
+    }
+  }
+}

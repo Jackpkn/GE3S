@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ge3s_agents.agents.climate import register_climate_agents
 from ge3s_agents.agents.esg import register_esg_agents
 from ge3s_agents.agents.ghg import register_ghg_agents
 from ge3s_agents.agents.sdm import register_sdm_agents
@@ -30,12 +31,19 @@ def build_default_registry(
     *,
     ef_catalog_path: str | None = None,
     esg_framework_path: str | None = None,
+    climate_scenarios_path: str | None = None,
+    regulatory_feed_path: str | None = None,
 ) -> AgentRegistry:
     """Register all active GE3S domain agents across tools."""
     registry = AgentRegistry()
     register_ghg_agents(registry, ef_catalog_path=ef_catalog_path)
     register_sdm_agents(registry)
     register_esg_agents(registry, esg_framework_path=esg_framework_path)
+    register_climate_agents(
+        registry,
+        scenarios_path=climate_scenarios_path,
+        regulatory_feed_path=regulatory_feed_path,
+    )
     return registry
 
 
@@ -53,6 +61,8 @@ def build_container(
     active_registry = registry or build_default_registry(
         ef_catalog_path=cfg.ge3s_ef_catalog_path,
         esg_framework_path=cfg.ge3s_esg_framework_path,
+        climate_scenarios_path=cfg.ge3s_climate_scenarios_path,
+        regulatory_feed_path=cfg.ge3s_regulatory_feed_path,
     )
     orchestrator = AgentOrchestrator(
         registry=active_registry,

@@ -172,8 +172,79 @@ def _mock_esg_gap_eval(prompt: str) -> dict[str, Any]:
     }
 
 
+def _mock_climate_risk(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    assessments = []
+    for asset in data.get("assets", []):
+        for sc in data.get("requested_scenarios", []):
+            for hr in data.get("requested_time_horizons", []):
+                score = 82.0 if sc == "SSP5-8.5" else 64.0
+                level = "severe" if score >= 80 else "high"
+                assessments.append(
+                    {
+                        "asset_id": asset["asset_id"],
+                        "scenario": sc,
+                        "time_horizon": hr,
+                        "overall_risk_level": level,
+                        "overall_score": score,
+                        "hazard_exposures": [
+                            {
+                                "hazard": "extreme_heat",
+                                "risk_level": level,
+                                "exposure_score": score,
+                                "impact_summary": (
+                                    f"Elevated thermal load at {asset['asset_id']} under {sc}."
+                                ),
+                                "adaptation_measure": "Upgrade passive cooling and HVAC headroom.",
+                            }
+                        ],
+                    }
+                )
+    return {
+        "assessments": assessments,
+        "executive_summary": f"Assessed {len(assessments)} IPCC asset-scenario combinations.",
+    }
+
+
+def _mock_regulatory_radar(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    profile = data.get("client_profile", {})
+    op_regions = {r.upper() for r in profile.get("operating_regions", [])}
+    exports = {r.upper() for r in profile.get("export_markets", [])}
+    exposures = []
+    for reg in data.get("monitored_regulations", []):
+        rid = reg["regulation_id"]
+        juris = reg["jurisdiction"].upper()
+        exporters = {r.upper() for r in reg.get("applies_to_exporters_into", [])}
+        applicable = (
+            juris == "GLOBAL"
+            or juris in op_regions
+            or bool(exporters & exports)
+        )
+        exposures.append(
+            {
+                "regulation_id": rid,
+                "applicable": applicable,
+                "exposure_level": "high" if applicable else "low",
+                "triggers": [f"Match on {juris}"] if applicable else [],
+                "impact_rationale": (
+                    f"{reg['name']} applies based on client footprint."
+                    if applicable
+                    else f"No direct footprint trigger for {reg['name']}."
+                ),
+                "recommended_actions": (
+                    [f"Prepare compliance disclosures for {rid}."] if applicable else []
+                ),
+            }
+        )
+    return {
+        "exposures": exposures,
+        "executive_summary": f"Screened {len(exposures)} monitored climate regulations.",
+    }
+
+
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
-    """Provide valid structured fixtures for GHG, SDM, and ESG agents in offline tests."""
+    """Provide valid structured fixtures for GHG, SDM, ESG, and Climate agents."""
     name = response_model.__name__
     if name == "_LLMEFChoice":
         return {
@@ -187,6 +258,10 @@ def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict
         return _mock_sdm_validation(prompt)
     if name == "_LLMGapEvaluation":
         return _mock_esg_gap_eval(prompt)
+    if name == "_LLMRiskScenarioResult":
+        return _mock_climate_risk(prompt)
+    if name == "_LLMRegulatoryRadarResult":
+        return _mock_regulatory_radar(prompt)
     return {
         "sections": [
             {

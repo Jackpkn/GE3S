@@ -48,6 +48,20 @@
       "recommended_model": "claude-sonnet-4-6",
       "avg_input_tokens": 3500,
       "avg_output_tokens": 1400
+    },
+    {
+      "agent_name": "climate.risk_scenario",
+      "tool_suite": "Climate Risk",
+      "recommended_model": "claude-sonnet-4-6",
+      "avg_input_tokens": 2200,
+      "avg_output_tokens": 1200
+    },
+    {
+      "agent_name": "climate.regulatory_radar",
+      "tool_suite": "Climate Risk",
+      "recommended_model": "claude-haiku-4-5-20251001",
+      "avg_input_tokens": 1600,
+      "avg_output_tokens": 700
     }
   ],
   "tier_monthly_volumes": {
@@ -56,21 +70,27 @@
       "ghg.report_narrative": 10,
       "sdm.data_validation": 100,
       "sdm.data_normalisation": 100,
-      "esg.gap_analysis": 5
+      "esg.gap_analysis": 5,
+      "climate.risk_scenario": 4,
+      "climate.regulatory_radar": 10
     },
     "Professional": {
       "ghg.emission_factor_selector": 1500,
       "ghg.report_narrative": 60,
       "sdm.data_validation": 600,
       "sdm.data_normalisation": 600,
-      "esg.gap_analysis": 30
+      "esg.gap_analysis": 30,
+      "climate.risk_scenario": 25,
+      "climate.regulatory_radar": 60
     },
     "Enterprise": {
       "ghg.emission_factor_selector": 10000,
       "ghg.report_narrative": 300,
       "sdm.data_validation": 4000,
       "sdm.data_normalisation": 4000,
-      "esg.gap_analysis": 150
+      "esg.gap_analysis": 150,
+      "climate.risk_scenario": 120,
+      "climate.regulatory_radar": 300
     }
   }
 }
