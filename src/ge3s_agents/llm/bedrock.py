@@ -1,0 +1,169 @@
+"""Amazon Bedrock Converse API provider adapter."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import time
+from typing import Any
+
+import boto3
+import botocore.session
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import BaseModel, ValidationError
+
+from ge3s_agents.core.config import Settings
+from ge3s_agents.core.exceptions import ProviderConfigError, ProviderTransientError
+from ge3s_agents.llm.base import LLMResult, ModelTier, TokenUsage
+from ge3s_agents.llm.schema_utils import build_inlined_schema, extract_json_object
+
+_TRANSIENT_CODES = frozenset(
+    {
+        "ThrottlingException",
+        "TooManyRequestsException",
+        "ServiceUnavailableException",
+        "InternalServerException",
+        "ModelTimeoutException",
+        "RequestTimeout",
+    }
+)
+
+
+class BedrockLLMProvider:
+    """Async wrapper over Amazon Bedrock Runtime Converse API."""
+
+    provider_name = "bedrock"
+
+    def __init__(self, settings: Settings) -> None:
+        self._region = settings.aws_region
+        self._standard_model = settings.ge3s_bedrock_model_id
+        self._fast_model = settings.ge3s_bedrock_fast_model_id
+        self._timeout = settings.ge3s_request_timeout_seconds
+        self._token = (
+            settings.aws_bearer_token_bedrock.get_secret_value()
+            if settings.aws_bearer_token_bedrock
+            else os.getenv("AWS_BEARER_TOKEN_BEDROCK")
+        )
+        self._client = self._build_client()
+
+    def _build_client(self) -> Any:
+        boto_cfg = Config(read_timeout=int(self._timeout), retries={"max_attempts": 1})
+        if self._token:
+            os.environ["AWS_BEARER_TOKEN_BEDROCK"] = self._token
+            bc_session = botocore.session.Session()
+            bc_session.set_config_variable("config_file", os.devnull)
+            bc_session.set_config_variable("credentials_file", os.devnull)
+            session = boto3.Session(botocore_session=bc_session)
+            return session.client("bedrock-runtime", region_name=self._region, config=boto_cfg)
+        return boto3.client("bedrock-runtime", region_name=self._region, config=boto_cfg)
+
+    def resolve_model(self, tier: ModelTier = "standard") -> str:
+        return self._fast_model if tier == "fast" else self._standard_model
+
+    async def generate_structured[T: BaseModel](
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[T],
+        tier: ModelTier = "standard",
+        max_tokens: int = 2048,
+        temperature: float = 0.0,
+    ) -> LLMResult[T]:
+        model_id = self.resolve_model(tier)
+        tool_name = f"emit_{response_model.__name__.lower()}"
+        tool_config = {
+            "tools": [
+                {
+                    "toolSpec": {
+                        "name": tool_name,
+                        "description": f"Emit structured output for {response_model.__name__}.",
+                        "inputSchema": {"json": build_inlined_schema(response_model)},
+                    }
+                }
+            ]
+        }
+        full_system = f"{system_prompt}\nReturn your final response via the `{tool_name}` tool."
+
+        start = time.perf_counter()
+        response = await asyncio.to_thread(
+            self._invoke_converse,
+            model_id=model_id,
+            system_prompt=full_system,
+            user_prompt=user_prompt,
+            tool_config=tool_config,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+
+        payload = self._extract_payload(response, response_model)
+        raw_usage = response.get("usage", {})
+        usage = TokenUsage(
+            input_tokens=int(raw_usage.get("inputTokens", 0)),
+            output_tokens=int(raw_usage.get("outputTokens", 0)),
+            cache_read_tokens=int(raw_usage.get("cacheReadInputTokens", 0)),
+            cache_write_tokens=int(raw_usage.get("cacheWriteInputTokens", 0)),
+        )
+        return LLMResult(
+            parsed=payload,
+            usage=usage,
+            model_id=model_id,
+            provider=self.provider_name,
+            latency_ms=latency_ms,
+        )
+
+    def _invoke_converse(
+        self,
+        *,
+        model_id: str,
+        system_prompt: str,
+        user_prompt: str,
+        tool_config: dict[str, Any],
+        max_tokens: int,
+        temperature: float,
+    ) -> dict[str, Any]:
+        try:
+            return self._client.converse(
+                modelId=model_id,
+                system=[{"text": system_prompt}],
+                messages=[{"role": "user", "content": [{"text": user_prompt}]}],
+                toolConfig=tool_config,
+                inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+            )
+        except ClientError as exc:
+            err = exc.response.get("Error", {})
+            code = str(err.get("Code", "Unknown"))
+            message = str(err.get("Message", str(exc)))
+            if code in _TRANSIENT_CODES:
+                msg = f"Bedrock transient error ({code}): {message}"
+                raise ProviderTransientError(msg) from exc
+            raise ProviderConfigError(f"Bedrock error ({code}): {message}") from exc
+        except BotoCoreError as exc:
+            raise ProviderTransientError(f"Bedrock transport error: {exc}") from exc
+
+    @staticmethod
+    def _extract_payload[T: BaseModel](response: dict[str, Any], response_model: type[T]) -> T:
+        blocks = response.get("output", {}).get("message", {}).get("content", [])
+        for block in blocks:
+            if "toolUse" in block:
+                try:
+                    return response_model.model_validate(block["toolUse"].get("input", {}))
+                except ValidationError as exc:
+                    raise ProviderTransientError(
+                        f"Bedrock tool output failed schema validation: {exc}"
+                    ) from exc
+
+        text_parts = [b["text"] for b in blocks if "text" in b]
+        if text_parts:
+            try:
+                parsed = extract_json_object("\n".join(text_parts))
+                return response_model.model_validate(parsed)
+            except (json.JSONDecodeError, ValidationError) as exc:
+                raise ProviderTransientError(
+                    f"Bedrock text fallback failed schema validation: {exc}"
+                ) from exc
+
+        raise ProviderTransientError("Bedrock returned no structured payload.")
