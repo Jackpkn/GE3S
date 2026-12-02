@@ -16,7 +16,7 @@ async def test_root_and_health_endpoints_return_metadata(api_client: httpx.Async
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["registered_agents"] == 2
+    assert body["registered_agents"] == 4
     assert "X-Request-ID" in res.headers
 
 
@@ -35,7 +35,12 @@ async def test_agent_discovery_and_invocation_flow(api_client: httpx.AsyncClient
     spec_res = await api_client.get("/api/v1/agents", headers=AUTH_HEADERS)
     assert spec_res.status_code == 200
     names = [a["name"] for a in spec_res.json()["agents"]]
-    assert names == ["ghg.emission_factor_selector", "ghg.report_narrative"]
+    assert names == [
+        "ghg.emission_factor_selector",
+        "ghg.report_narrative",
+        "sdm.data_normalisation",
+        "sdm.data_validation",
+    ]
 
     invoke_res = await api_client.post(
         "/api/v1/agents/ghg.emission_factor_selector/invoke",

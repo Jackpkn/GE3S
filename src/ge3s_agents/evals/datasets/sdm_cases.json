@@ -1,0 +1,73 @@
+[
+  {
+    "case_id": "sdm-norm-01",
+    "agent_name": "sdm.data_normalisation",
+    "description": "Normalise heterogeneous spreadsheet columns with MWh electricity to kWh",
+    "payload": {
+      "records": [
+        {
+          "Site Code": "DXB-WH-01",
+          "Billing Month": "Jan 2024",
+          "Utility Metric": "Grid Power",
+          "Consumption": 12.5,
+          "Units": "Megawatt-hours",
+          "Location": "Dubai, UAE"
+        },
+        {
+          "Site Code": "DXB-WH-01",
+          "Billing Month": "Feb 2024",
+          "Utility Metric": "Grid Power",
+          "Consumption": 14.0,
+          "Units": "Megawatt-hours",
+          "Location": "Dubai, UAE"
+        }
+      ]
+    },
+    "expected": {
+      "expected_unit": "kwh",
+      "expected_first_value": 12500.0,
+      "required_normalized_fields": ["facility_id", "period", "kpi_name", "value", "unit"]
+    }
+  },
+  {
+    "case_id": "sdm-val-01",
+    "agent_name": "sdm.data_validation",
+    "description": "Flag missing period, duplicate row, negative KPI, and statistical spike",
+    "payload": {
+      "records": [
+        {"facility_id": "DXB-01", "period": "2024-01", "kpi_name": "grid_electricity", "value": 10000, "unit": "kwh"},
+        {"facility_id": "DXB-01", "period": "2024-02", "kpi_name": "grid_electricity", "value": 10500, "unit": "kwh"},
+        {"facility_id": "DXB-01", "period": "2024-03", "kpi_name": "grid_electricity", "value": 9800, "unit": "kwh"},
+        {"facility_id": "DXB-01", "period": "2024-04", "kpi_name": "grid_electricity", "value": 10200, "unit": "kwh"},
+        {"facility_id": "DXB-01", "period": "2024-05", "kpi_name": "grid_electricity", "value": 250000, "unit": "kwh"},
+        {"facility_id": "DXB-01", "period": "2024-01", "kpi_name": "grid_electricity", "value": 10000, "unit": "kwh"},
+        {"facility_id": "DXB-02", "period": "", "kpi_name": "diesel", "value": -50, "unit": "litre"}
+      ]
+    },
+    "expected": {
+      "ready_for_reporting": false,
+      "expected_issue_types": [
+        "missing_field",
+        "duplicate_entry",
+        "out_of_range",
+        "statistical_outlier"
+      ]
+    }
+  },
+  {
+    "case_id": "sdm-val-02",
+    "agent_name": "sdm.data_validation",
+    "description": "Clean SDM dataset ready for GHG reporting layer",
+    "payload": {
+      "records": [
+        {"facility_id": "AUH-01", "period": "2024-01", "kpi_name": "diesel", "value": 1200, "unit": "litre"},
+        {"facility_id": "AUH-01", "period": "2024-02", "kpi_name": "diesel", "value": 1280, "unit": "litre"},
+        {"facility_id": "AUH-01", "period": "2024-03", "kpi_name": "diesel", "value": 1150, "unit": "litre"}
+      ]
+    },
+    "expected": {
+      "ready_for_reporting": true,
+      "expected_issue_types": []
+    }
+  }
+]

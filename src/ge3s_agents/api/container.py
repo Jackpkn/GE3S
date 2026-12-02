@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ge3s_agents.agents.ghg import register_ghg_agents
+from ge3s_agents.agents.sdm import register_sdm_agents
 from ge3s_agents.core.config import Settings, get_settings
 from ge3s_agents.llm.base import LLMProvider
 from ge3s_agents.llm.factory import create_llm_provider
@@ -28,6 +29,7 @@ def build_default_registry(*, ef_catalog_path: str | None = None) -> AgentRegist
     """Register all active GE3S domain agents across tools."""
     registry = AgentRegistry()
     register_ghg_agents(registry, ef_catalog_path=ef_catalog_path)
+    register_sdm_agents(registry)
     return registry
 
 

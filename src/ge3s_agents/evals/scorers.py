@@ -98,9 +98,80 @@ def score_report_narrative(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool
     return passed, hallucinated, notes
 
 
+def score_sdm_validation(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool, list[str]]:
+    """Evaluate SDM Data Validation issue detection accuracy and grounding."""
+    notes: list[str] = []
+    output = run.output
+    expected = case.expected
+    passed = True
+
+    if (
+        "ready_for_reporting" in expected
+        and output.get("ready_for_reporting") != expected["ready_for_reporting"]
+    ):
+        passed = False
+        notes.append(
+            f"Expected ready_for_reporting={expected['ready_for_reporting']}, "
+            f"got {output.get('ready_for_reporting')}"
+        )
+
+    found_types = {issue.get("issue_type") for issue in output.get("issues", [])}
+    required_types = set(expected.get("expected_issue_types", []))
+    missing_types = sorted(required_types - found_types)
+    if missing_types:
+        passed = False
+        notes.append(f"Missed expected issue types: {', '.join(missing_types)}")
+
+    hallucinated = any("omitted remediation" in w.lower() for w in run.warnings)
+    if hallucinated:
+        notes.append("LLM omitted remediation for one or more deterministic findings.")
+
+    return passed, hallucinated, notes
+
+
+def score_sdm_normalisation(case: EvalCase, run: RunEnvelope) -> tuple[bool, bool, list[str]]:
+    """Evaluate SDM Data Normalisation unit conversions and canonical schema coverage."""
+    notes: list[str] = []
+    output = run.output
+    expected = case.expected
+    records = output.get("records", [])
+    passed = True
+
+    if not records:
+        return False, True, ["No normalised records returned."]
+
+    first_norm = records[0].get("normalized", {})
+    if "expected_unit" in expected and first_norm.get("unit") != expected["expected_unit"]:
+        passed = False
+        notes.append(
+            f"Expected normalised unit={expected['expected_unit']}, got {first_norm.get('unit')}"
+        )
+
+    if "expected_first_value" in expected:
+        actual = first_norm.get("value")
+        target = float(expected["expected_first_value"])
+        if actual is None or abs(float(actual) - target) > max(0.5, target * 0.01):
+            passed = False
+            notes.append(f"Expected first value~{target}, got {actual}")
+
+    required_fields = set(expected.get("required_normalized_fields", []))
+    missing_fields = sorted(required_fields - set(first_norm.keys()))
+    if missing_fields:
+        passed = False
+        notes.append(f"Missing normalised fields: {', '.join(missing_fields)}")
+
+    hallucinated = len(run.warnings) > 0
+    if hallucinated:
+        notes.extend(run.warnings)
+
+    return passed, hallucinated, notes
+
+
 def build_default_scorer_registry() -> ScorerRegistry:
     """Create a ScorerRegistry pre-loaded with all active domain scorers."""
     registry = ScorerRegistry()
     registry.register("ghg.emission_factor_selector", score_ef_selector)
     registry.register("ghg.report_narrative", score_report_narrative)
+    registry.register("sdm.data_validation", score_sdm_validation)
+    registry.register("sdm.data_normalisation", score_sdm_normalisation)
     return registry

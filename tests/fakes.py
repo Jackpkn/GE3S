@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Any
 
@@ -64,14 +65,94 @@ class FakeLLMProvider:
         )
 
 
-def default_mock_responder(response_model: type[BaseModel], _prompt: str) -> dict[str, Any]:
-    """Provide valid structured fixtures for GHG agents during integration tests."""
-    if response_model.__name__ == "_LLMEFChoice":
+def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
+    """Provide valid structured fixtures for GHG and SDM agents during offline tests."""
+    name = response_model.__name__
+    if name == "_LLMEFChoice":
         return {
             "ef_id": "IPCC-2024-R410A-GLOBAL",
             "confidence": 0.91,
             "rationale": "Chiller cooling gas top-up maps to IPCC R-410A fugitive factor.",
         }
+    if name == "_LLMNormalisationPlan":
+        return {
+            "field_mappings": [
+                {
+                    "source_field": "Site Code",
+                    "target_field": "facility_id",
+                    "rationale": "Facility identifier column.",
+                },
+                {
+                    "source_field": "Billing Month",
+                    "target_field": "period",
+                    "rationale": "Monthly reporting period.",
+                },
+                {
+                    "source_field": "Utility Metric",
+                    "target_field": "kpi_name",
+                    "rationale": "KPI name column.",
+                },
+                {
+                    "source_field": "Consumption",
+                    "target_field": "value",
+                    "detected_unit": "mwh",
+                    "target_unit": "kwh",
+                    "rationale": "Energy quantity converted from MWh to kWh.",
+                },
+                {
+                    "source_field": "Units",
+                    "target_field": "unit",
+                    "rationale": "Source unit label.",
+                },
+                {
+                    "source_field": "Location",
+                    "target_field": "region",
+                    "rationale": "Facility region.",
+                },
+            ],
+            "value_translations": [
+                {"target_field": "period", "raw_value": "Jan 2024", "canonical_value": "2024-01"},
+                {"target_field": "period", "raw_value": "Feb 2024", "canonical_value": "2024-02"},
+                {
+                    "target_field": "kpi_name",
+                    "raw_value": "Grid Power",
+                    "canonical_value": "grid_electricity",
+                },
+                {
+                    "target_field": "unit",
+                    "raw_value": "Megawatt-hours",
+                    "canonical_value": "mwh",
+                },
+                {
+                    "target_field": "region",
+                    "raw_value": "Dubai, UAE",
+                    "canonical_value": "UAE",
+                },
+            ],
+            "unmapped_fields": [],
+            "summary": (
+                "Mapped heterogeneous site utility headers to SDM schema and converted MWh to kWh."
+            ),
+        }
+    if name == "_LLMValidationReview":
+        data = json.loads(prompt)
+        findings = data.get("findings", [])
+        remediations = [
+            {
+                "finding_id": f["finding_id"],
+                "explanation": (
+                    f"Row {f['row_index']} triggered {f['issue_type']} on field {f['field']}."
+                ),
+                "suggested_fix": f"Correct {f['field']} on row {f['row_index']} before reporting.",
+            }
+            for f in findings
+        ]
+        summary = (
+            "Dataset passed all validation rules and is ready for reporting."
+            if not findings
+            else f"Detected {len(findings)} data quality issue(s) blocking report submission."
+        )
+        return {"remediations": remediations, "executive_summary": summary}
     return {
         "sections": [
             {
