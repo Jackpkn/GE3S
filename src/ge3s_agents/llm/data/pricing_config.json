@@ -62,6 +62,27 @@
       "recommended_model": "claude-haiku-4-5-20251001",
       "avg_input_tokens": 1600,
       "avg_output_tokens": 700
+    },
+    {
+      "agent_name": "esg.scoring_justification",
+      "tool_suite": "ESG Rating",
+      "recommended_model": "claude-sonnet-4-6",
+      "avg_input_tokens": 2200,
+      "avg_output_tokens": 1000
+    },
+    {
+      "agent_name": "materials.supplier_screening",
+      "tool_suite": "Sustainable Materials",
+      "recommended_model": "claude-haiku-4-5-20251001",
+      "avg_input_tokens": 1500,
+      "avg_output_tokens": 650
+    },
+    {
+      "agent_name": "materials.substitution_recommender",
+      "tool_suite": "Sustainable Materials",
+      "recommended_model": "claude-haiku-4-5-20251001",
+      "avg_input_tokens": 1200,
+      "avg_output_tokens": 550
     }
   ],
   "tier_monthly_volumes": {
@@ -72,7 +93,10 @@
       "sdm.data_normalisation": 100,
       "esg.gap_analysis": 5,
       "climate.risk_scenario": 4,
-      "climate.regulatory_radar": 10
+      "climate.regulatory_radar": 10,
+      "esg.scoring_justification": 5,
+      "materials.supplier_screening": 15,
+      "materials.substitution_recommender": 10
     },
     "Professional": {
       "ghg.emission_factor_selector": 1500,
@@ -81,7 +105,10 @@
       "sdm.data_normalisation": 600,
       "esg.gap_analysis": 30,
       "climate.risk_scenario": 25,
-      "climate.regulatory_radar": 60
+      "climate.regulatory_radar": 60,
+      "esg.scoring_justification": 30,
+      "materials.supplier_screening": 100,
+      "materials.substitution_recommender": 60
     },
     "Enterprise": {
       "ghg.emission_factor_selector": 10000,
@@ -90,7 +117,10 @@
       "sdm.data_normalisation": 4000,
       "esg.gap_analysis": 150,
       "climate.risk_scenario": 120,
-      "climate.regulatory_radar": 300
+      "climate.regulatory_radar": 300,
+      "esg.scoring_justification": 150,
+      "materials.supplier_screening": 500,
+      "materials.substitution_recommender": 250
     }
   }
 }

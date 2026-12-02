@@ -1,0 +1,67 @@
+[
+  {
+    "case_id": "mat-screen-01",
+    "agent_name": "materials.supplier_screening",
+    "description": "Flag non-certified sanctioned supplier while clearing ISO 14001 low-intensity supplier",
+    "payload": {
+      "organization_label": "Client Procurement Group E",
+      "criteria": {
+        "required_certifications": ["ISO 14001"],
+        "max_emissions_intensity_kg_co2e_per_usd": 1.5,
+        "max_safety_incidents_12m": 2,
+        "zero_tolerance_sanctions": true
+      },
+      "suppliers": [
+        {
+          "supplier_id": "SUP-CLEAN-01",
+          "supplier_label": "GreenAlloy Manufacturing",
+          "country": "UAE",
+          "spend_category": "virgin_aluminium",
+          "annual_spend_usd": 1200000,
+          "certifications": ["ISO 14001", "ASI Performance Standard"],
+          "emissions_intensity_kg_co2e_per_usd": 0.65,
+          "safety_incidents_12m": 0,
+          "regulatory_sanctions": [],
+          "deforestation_or_forced_labor_alert": false,
+          "notes": "Verified solar-smelted aluminium supplier with third-party EPD."
+        },
+        {
+          "supplier_id": "SUP-RISK-02",
+          "supplier_label": "HeavySmelt Foundry Co",
+          "country": "IN",
+          "spend_category": "structural_steel",
+          "annual_spend_usd": 2400000,
+          "certifications": [],
+          "expired_certifications": ["ISO 14001"],
+          "emissions_intensity_kg_co2e_per_usd": 2.9,
+          "safety_incidents_12m": 5,
+          "regulatory_sanctions": ["2024 Environmental Discharge Fine"],
+          "deforestation_or_forced_labor_alert": false,
+          "notes": "Expired environmental certification and repeated OSHA-equivalent incidents."
+        }
+      ]
+    },
+    "expected": {
+      "expected_flagged_ids": ["SUP-RISK-02"],
+      "expected_clear_ids": ["SUP-CLEAN-01"]
+    }
+  },
+  {
+    "case_id": "mat-sub-01",
+    "agent_name": "materials.substitution_recommender",
+    "description": "Recommend lower-carbon structural steel substitutes in UAE with deterministic savings",
+    "payload": {
+      "spend_category": "structural_steel",
+      "current_material": "Primary BF-BOF Structural Steel",
+      "region": "UAE",
+      "annual_spend_usd": 2000000,
+      "annual_mass_tonnes": 1500,
+      "max_cost_premium_pct": 10.0,
+      "top_k": 2
+    },
+    "expected": {
+      "expected_any_material_ids": ["MAT-STEEL-EAF-REC"],
+      "min_co2e_reduction_pct": 60.0
+    }
+  }
+]

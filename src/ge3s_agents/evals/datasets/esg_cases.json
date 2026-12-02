@@ -64,5 +64,59 @@
       "expected_compliant_ids": ["SASB-GHG-110A", "SASB-OHS-320A"],
       "expected_missing_ids": ["SASB-WAT-140A", "SASB-ENG-130A"]
     }
+  },
+  {
+    "case_id": "esg-just-01",
+    "agent_name": "esg.scoring_justification",
+    "description": "Draft evidence-grounded rationales for Environmental and Governance ESG scores",
+    "payload": {
+      "organization_label": "Client Industrial Group B",
+      "reporting_year": 2024,
+      "scores": [
+        {
+          "criterion_id": "ENV-CARBON-01",
+          "pillar": "Environmental",
+          "criterion_name": "GHG Inventory & Reduction Trajectory",
+          "score": 78.0,
+          "max_score": 100.0,
+          "weight_pct": 60.0,
+          "evidence": [
+            {
+              "evidence_id": "EV-GHG-01",
+              "document_name": "verified_ghg_inventory_2024.pdf",
+              "excerpt": "Scope 1 and location-based Scope 2 emissions verified by ISO 14064-3 auditor; total fell 9.1% YoY.",
+              "verified": true,
+              "metric_values": {"yoy_reduction_pct": 9.1}
+            },
+            {
+              "evidence_id": "EV-GHG-02",
+              "document_name": "scope3_screening_memo.pdf",
+              "excerpt": "Only 2 of 15 Scope 3 categories screened; supplier-specific primary data not yet collected.",
+              "verified": true
+            }
+          ]
+        },
+        {
+          "criterion_id": "GOV-OVERSIGHT-01",
+          "pillar": "Governance",
+          "criterion_name": "Board Sustainability Oversight & Ethics",
+          "score": 88.0,
+          "max_score": 100.0,
+          "weight_pct": 40.0,
+          "evidence": [
+            {
+              "evidence_id": "EV-GOV-01",
+              "document_name": "board_charter_2024.pdf",
+              "excerpt": "Independent ESG committee meets quarterly; 100% staff completed anti-bribery training and whistleblower channel is live.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "required_criterion_ids": ["ENV-CARBON-01", "GOV-OVERSIGHT-01"],
+      "expected_cited_evidence_ids": ["EV-GHG-01", "EV-GOV-01"]
+    }
   }
 ]

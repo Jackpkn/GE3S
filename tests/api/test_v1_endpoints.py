@@ -16,7 +16,7 @@ async def test_root_and_health_endpoints_return_metadata(api_client: httpx.Async
     assert res.status_code == 200
     body = res.json()
     assert body["status"] == "ok"
-    assert body["registered_agents"] == 7
+    assert body["registered_agents"] == 10
     assert "X-Request-ID" in res.headers
 
 
@@ -39,8 +39,11 @@ async def test_agent_discovery_and_invocation_flow(api_client: httpx.AsyncClient
         "climate.regulatory_radar",
         "climate.risk_scenario",
         "esg.gap_analysis",
+        "esg.scoring_justification",
         "ghg.emission_factor_selector",
         "ghg.report_narrative",
+        "materials.substitution_recommender",
+        "materials.supplier_screening",
         "sdm.data_normalisation",
         "sdm.data_validation",
     ]

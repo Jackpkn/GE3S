@@ -243,8 +243,87 @@ def _mock_regulatory_radar(prompt: str) -> dict[str, Any]:
     }
 
 
+def _mock_scoring_justification(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    justs = []
+    for item in data.get("scores", []):
+        ev_ids = [ev["evidence_id"] for ev in item.get("evidence", [])]
+        justs.append(
+            {
+                "criterion_id": item["criterion_id"],
+                "cited_evidence_ids": ev_ids,
+                "strengths": [f"Verified evidence supports {item['criterion_name']}."],
+                "weaknesses": ["Room to deepen quantitative Scope 3/value-chain coverage."],
+                "rationale": (
+                    f"Score of {item['score']} reflects verified disclosures for "
+                    f"{item['criterion_name']}."
+                ),
+                "improvement_lever": "Expand primary data collection and third-party assurance.",
+            }
+        )
+    return {
+        "justifications": justs,
+        "executive_summary": f"Drafted evidence-grounded rationales for {len(justs)} ESG scores.",
+    }
+
+
+def _mock_supplier_screening(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    pre_map = {p["supplier_id"]: p for p in data.get("deterministic_prescreen", [])}
+    results = []
+    for sup in data.get("suppliers", []):
+        pre = pre_map[sup["supplier_id"]]
+        flagged = bool(pre["must_flag_for_review"])
+        score = float(pre["baseline_risk_floor"])
+        tier = "critical" if score >= 80 else ("high" if flagged else "low")
+        results.append(
+            {
+                "supplier_id": sup["supplier_id"],
+                "risk_tier": tier,
+                "risk_score": score,
+                "flag_for_review": flagged,
+                "additional_triggers": [],
+                "rationale": (
+                    f"Supplier {sup['supplier_id']} triggered sustainability review criteria."
+                    if flagged
+                    else f"Supplier {sup['supplier_id']} meets sustainability screening criteria."
+                ),
+                "due_diligence_actions": (
+                    ["Conduct corrective-action audit before contract renewal."]
+                    if flagged
+                    else ["Annual certification check."]
+                ),
+            }
+        )
+    return {
+        "results": results,
+        "executive_summary": f"Screened {len(results)} suppliers against sustainability criteria.",
+    }
+
+
+def _mock_substitution_plan(prompt: str) -> dict[str, Any]:
+    data = json.loads(prompt)
+    top_k = int(data.get("request", {}).get("top_k", 2))
+    candidates = data.get("catalog_candidates", [])
+    picks = [
+        {
+            "material_id": c["material_id"],
+            "adoption_rationale": f"{c['alternative_name']} delivers substantial CO2e reduction.",
+            "implementation_steps": [
+                "Request third-party EPD from shortlisted suppliers.",
+                "Run pilot procurement batch and validate technical specs.",
+            ],
+        }
+        for c in candidates[:top_k]
+    ]
+    return {
+        "picks": picks,
+        "executive_summary": f"Identified {len(picks)} lower-carbon catalog material alternatives.",
+    }
+
+
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
-    """Provide valid structured fixtures for GHG, SDM, ESG, and Climate agents."""
+    """Provide valid structured fixtures for all 10 GE3S agents in offline tests."""
     name = response_model.__name__
     if name == "_LLMEFChoice":
         return {
@@ -258,10 +337,16 @@ def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict
         return _mock_sdm_validation(prompt)
     if name == "_LLMGapEvaluation":
         return _mock_esg_gap_eval(prompt)
+    if name == "_LLMJustificationReport":
+        return _mock_scoring_justification(prompt)
     if name == "_LLMRiskScenarioResult":
         return _mock_climate_risk(prompt)
     if name == "_LLMRegulatoryRadarResult":
         return _mock_regulatory_radar(prompt)
+    if name == "_LLMSupplierScreeningReport":
+        return _mock_supplier_screening(prompt)
+    if name == "_LLMSubstitutionPlan":
+        return _mock_substitution_plan(prompt)
     return {
         "sections": [
             {
