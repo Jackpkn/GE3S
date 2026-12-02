@@ -38,11 +38,16 @@ class FakeLLMProvider:
         tier: ModelTier = "standard",
         max_tokens: int = 2048,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> LLMResult[T]:
         self.calls.append(
             {
                 "response_model": response_model.__name__,
                 "tier": tier,
+                "system_prompt": system_prompt,
+                "cacheable_context": cacheable_context,
+                "enable_cache": enable_cache,
                 "user_prompt": user_prompt,
             }
         )
@@ -72,21 +77,22 @@ class FakeLLMProvider:
         tier: ModelTier = "fast",
         max_tokens: int = 1536,
         temperature: float = 0.0,
+        cacheable_context: str | None = None,
+        enable_cache: bool = True,
     ) -> AsyncIterator[StreamChunk]:
         self.calls.append(
             {
                 "response_model": "stream_text",
                 "tier": tier,
+                "system_prompt": system_prompt,
+                "cacheable_context": cacheable_context,
+                "enable_cache": enable_cache,
                 "user_prompt": user_prompt,
             }
         )
         model_id = self.resolve_model(tier)
-        try:
-            data = json.loads(user_prompt)
-        except json.JSONDecodeError:
-            data = {}
-        if "agent_output" in data:
-            tco2e = data["agent_output"].get("calculated_tco2e")
+        if "<agent_output" in user_prompt or "agent_output" in user_prompt:
+            tco2e = _extract_calculated_tco2e(user_prompt)
             parts = [
                 "Matched IEA UAE grid electricity factor: ",
                 "**120 MWh** equals ",
@@ -102,7 +108,7 @@ class FakeLLMProvider:
             yield StreamChunk(delta=piece, model_id=model_id)
         yield StreamChunk(
             done=True,
-            usage=TokenUsage(input_tokens=210, output_tokens=45),
+            usage=TokenUsage(input_tokens=210, output_tokens=45, cache_read_tokens=140),
             model_id=model_id,
         )
 
@@ -364,12 +370,56 @@ def _mock_substitution_plan(prompt: str) -> dict[str, Any]:
     }
 
 
+def _extract_xml_section(prompt: str, tag: str) -> str:
+    start_marker = f"<{tag}"
+    idx = prompt.find(start_marker)
+    if idx == -1:
+        return ""
+    gt = prompt.find(">", idx)
+    end = prompt.find(f"</{tag}>", gt)
+    if gt == -1 or end == -1:
+        return ""
+    return prompt[gt + 1 : end].strip()
+
+
+def _extract_calculated_tco2e(prompt: str) -> Any:
+    section = _extract_xml_section(prompt, "agent_output")
+    raw = section or prompt
+    try:
+        parsed = json.loads(raw)
+        if "agent_output" in parsed:
+            return parsed["agent_output"].get("calculated_tco2e")
+        return parsed.get("calculated_tco2e")
+    except json.JSONDecodeError:
+        return None
+
+
 def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict[str, Any]:
     """Provide valid structured fixtures for all 10 GE3S agents in offline tests."""
     name = response_model.__name__
+    if name == "_MemoryExtractionBatch":
+        user_text = _extract_xml_section(prompt, "user_input").lower()
+        if "dubai" in user_text or "iea" in user_text or "120 mwh" in user_text:
+            return {
+                "memories": [
+                    {
+                        "memory_key": "facility.dubai_grid_electricity",
+                        "category": "episodic",
+                        "content": (
+                            "Dubai facility 2024 Scope 2 electricity (120 MWh) calculated "
+                            "at 48.48 tCO2e using IEA-2024-ELEC-UAE."
+                        ),
+                        "confidence": 0.96,
+                    }
+                ]
+            }
+        return {"memories": []}
     if name == "_RouterDecision":
-        data = json.loads(prompt)
-        msg = str(data.get("user_message", "")).lower()
+        user_section = _extract_xml_section(prompt, "user_input")
+        if user_section:
+            msg = user_section.lower()
+        else:
+            msg = str(json.loads(prompt).get("user_message", "")).lower()
         if "electricity" in msg or "mwh" in msg or "diesel" in msg:
             return {
                 "mode": "invoke_agent",
@@ -398,8 +448,7 @@ def default_mock_responder(response_model: type[BaseModel], prompt: str) -> dict
             ),
         }
     if name == "_SynthesizedReply":
-        data = json.loads(prompt)
-        tco2e = data.get("agent_output", {}).get("calculated_tco2e")
+        tco2e = _extract_calculated_tco2e(prompt)
         return {
             "reply": (
                 f"Matched IEA UAE grid electricity factor: **120 MWh** equals **{tco2e} tCO2e**."

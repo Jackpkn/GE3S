@@ -13,10 +13,12 @@ from ge3s_agents import __version__
 from ge3s_agents.api.container import AppContainer, build_container
 from ge3s_agents.api.middleware import RequestContextMiddleware
 from ge3s_agents.api.v1.router import api_v1_router
+from ge3s_agents.conversational.assistant import flush_background_memory_tasks
 from ge3s_agents.core.config import Settings, get_settings
 from ge3s_agents.core.exceptions import GE3SAgentError
 from ge3s_agents.core.logging import configure_logging, get_logger
 from ge3s_agents.llm.base import LLMProvider
+from ge3s_agents.memory.store import MemoryStore
 from ge3s_agents.orchestration.store import RunLogStore
 
 logger = get_logger(__name__)
@@ -27,11 +29,14 @@ def create_app(
     settings: Settings | None = None,
     llm: LLMProvider | None = None,
     store: RunLogStore | None = None,
+    memory_store: MemoryStore | None = None,
 ) -> FastAPI:
     """Build a configured FastAPI application instance."""
     cfg = settings or get_settings()
     configure_logging(cfg.ge3s_log_level, json_logs=cfg.use_json_logs)
-    container: AppContainer = build_container(settings=cfg, llm=llm, store=store)
+    container: AppContainer = build_container(
+        settings=cfg, llm=llm, store=store, memory_store=memory_store
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -43,6 +48,7 @@ def create_app(
             agents=len(container.registry.list_specs()),
         )
         yield
+        await flush_background_memory_tasks()
         logger.info("service_stopped")
 
     docs_enabled = cfg.ge3s_environment != "production"

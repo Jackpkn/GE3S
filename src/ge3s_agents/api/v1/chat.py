@@ -29,6 +29,7 @@ def _build_assistant(container: AppContainer) -> GE3SAIConversationalLayer:
         orchestrator=container.orchestrator,
         llm=container.llm,
         pricing_config_path=container.settings.ge3s_pricing_config_path,
+        memory_store=container.memory_store,
     )
 
 
@@ -48,7 +49,7 @@ async def stream_chat_with_ge3s_ai(
     caller_id: Annotated[str, Depends(require_api_key)],
     container: Annotated[AppContainer, Depends(get_container)],
 ) -> StreamingResponse:
-    """Stream live status updates, agent output, and Markdown tokens via SSE."""
+    """Stream live status updates, thread/memory metadata, agent output, and tokens via SSE."""
     assistant = _build_assistant(container)
 
     async def _event_stream() -> AsyncIterator[str]:
