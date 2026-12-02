@@ -1,0 +1,17 @@
+services:
+  ge3s-agents:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${GE3S_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      GE3S_AUDIT_DB_PATH: /app/data/ge3s_runs.db
+    volumes:
+      - ge3s_audit_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  ge3s_audit_data:
