@@ -7,6 +7,7 @@ from ge3s_agents.agents.esg.catalog import (
     JsonESGFrameworkRepository,
 )
 from ge3s_agents.agents.esg.gap_analysis import GapAnalysisAgent
+from ge3s_agents.agents.esg.scoring_justification import ScoringJustificationAgent
 from ge3s_agents.orchestration.registry import AgentRegistry
 
 
@@ -19,11 +20,13 @@ def register_esg_agents(
     """Register all ESG Rating & Scoring agents on the shared orchestrator registry."""
     repo = repository or JsonESGFrameworkRepository(esg_framework_path)
     registry.register(GapAnalysisAgent(repository=repo))
+    registry.register(ScoringJustificationAgent())
 
 
 __all__ = [
     "ESGFrameworkRepository",
     "GapAnalysisAgent",
     "JsonESGFrameworkRepository",
+    "ScoringJustificationAgent",
     "register_esg_agents",
 ]
