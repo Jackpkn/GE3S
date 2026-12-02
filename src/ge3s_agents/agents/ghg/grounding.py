@@ -38,10 +38,20 @@ def build_allowed_numbers(
     if yoy_change_pct is not None:
         allowed.append(abs(yoy_change_pct))
 
+    scope_totals = {
+        "Scope 1": req.scope_1_tco2e,
+        "Scope 2": req.scope_2_tco2e,
+        "Scope 3": req.scope_3_tco2e,
+    }
     for item in req.breakdowns:
         allowed.append(item.tco2e)
         if total_tco2e > 0:
             allowed.append(round((item.tco2e / total_tco2e) * 100.0, 2))
+        scope_total = scope_totals.get(item.scope, 0.0)
+        if scope_total > 0:
+            allowed.append(round((item.tco2e / scope_total) * 100.0, 2))
+            if scope_total >= item.tco2e:
+                allowed.append(round(scope_total - item.tco2e, 4))
         if item.yoy_change_pct is not None:
             allowed.append(abs(item.yoy_change_pct))
 

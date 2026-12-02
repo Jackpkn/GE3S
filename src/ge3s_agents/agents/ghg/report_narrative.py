@@ -13,15 +13,17 @@ from ge3s_agents.agents.ghg.schemas import (
     ReportNarrativeRequest,
     ReportNarrativeResponse,
 )
+from ge3s_agents.core.exceptions import ProviderTransientError
 from ge3s_agents.llm.base import LLMProvider
 
 _SYSTEM_PROMPT = (
     "You are a senior sustainability reporting analyst drafting section-by-section GHG report "
     "commentary for the GE3S GHG Accounting platform. "
-    "STRICT GROUNDING RULES: Use ONLY numeric values explicitly present in the provided "
-    "`computed_metrics` and `input_data`. Never invent benchmarks, reduction percentages, "
-    "years, or monetary figures not present in the input. Keep prose concise, auditable, "
-    "and aligned with the GHG Protocol Corporate Standard."
+    "OUTPUT CONTRACT: Return exactly one object in `sections` for EVERY item in "
+    "`requested_sections`, keeping each `section_id` string verbatim. "
+    "STRICT GROUNDING RULES: Cite ONLY exact numeric values present in `computed_metrics` and "
+    "`input_data`. Do NOT compute new ratios, target-progress percentages, differences, or "
+    "invented benchmarks. Keep prose concise, auditable, and aligned with the GHG Protocol."
 )
 
 
@@ -57,14 +59,29 @@ class ReportNarrativeAgent(BaseAgent[ReportNarrativeRequest, ReportNarrativeResp
                 2,
             )
 
+        scope_totals = {
+            "Scope 1": payload.scope_1_tco2e,
+            "Scope 2": payload.scope_2_tco2e,
+            "Scope 3": payload.scope_3_tco2e,
+        }
         sorted_hotspots = sorted(payload.breakdowns, key=lambda b: b.tco2e, reverse=True)
+        enriched_hotspots = []
+        for item in sorted_hotspots[:5]:
+            s_tot = scope_totals.get(item.scope, 0.0)
+            enriched_hotspots.append(
+                {
+                    **item.model_dump(),
+                    "share_of_total_pct": round((item.tco2e / total) * 100.0, 2) if total else 0.0,
+                    "share_of_scope_pct": round((item.tco2e / s_tot) * 100.0, 2) if s_tot else 0.0,
+                }
+            )
         computed_metrics = {
             "total_tco2e": total,
             "scope_1_share_pct": s1_pct,
             "scope_2_share_pct": s2_pct,
             "scope_3_share_pct": s3_pct,
             "yoy_change_pct": yoy_pct,
-            "top_hotspots": [item.model_dump() for item in sorted_hotspots[:5]],
+            "top_hotspots": enriched_hotspots,
         }
 
         user_prompt = json.dumps(
@@ -85,6 +102,13 @@ class ReportNarrativeAgent(BaseAgent[ReportNarrativeRequest, ReportNarrativeResp
             max_tokens=2048,
             temperature=0.0,
         )
+
+        returned_ids = {sec.section_id for sec in llm_res.parsed.sections}
+        missing_sections = [s for s in payload.sections if s not in returned_ids]
+        if missing_sections:
+            raise ProviderTransientError(
+                f"LLM omitted required narrative sections: {', '.join(missing_sections)}"
+            )
 
         allowed = build_allowed_numbers(
             payload,

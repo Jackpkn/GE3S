@@ -24,14 +24,15 @@ from ge3s_agents.llm.base import LLMProvider, TokenUsage
 _SYSTEM_PROMPT = (
     "You are a GHG accounting specialist selecting an emission factor strictly from a verified "
     "EPA/IEA/IPCC catalog. Never invent emission factors or IDs. Choose the single best `ef_id` "
-    "from the provided candidates matching fuel type, activity context, region, year, and scope."
+    "from the provided candidates matching fuel type, activity context, region, year, and scope. "
+    "Keep the rationale concise (1-2 sentences)."
 )
 
 
 class _LLMEFChoice(BaseModel):
     ef_id: str = Field(description="Exact ef_id chosen from the provided candidates.")
     confidence: float = Field(ge=0.0, le=1.0)
-    rationale: str = Field(min_length=5, max_length=400)
+    rationale: str = Field(min_length=5, max_length=1500)
 
 
 class EmissionFactorSelectorAgent(BaseAgent[EFSelectionRequest, EFSelectionResponse]):
