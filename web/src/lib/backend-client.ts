@@ -4,7 +4,7 @@ const BASE_URL = (process.env.GE3S_API_BASE_URL || "http://127.0.0.1:8000").repl
 const API_KEY = process.env.GE3S_API_KEY || "dev-ge3s-local-key";
 
 interface ForwardOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   authenticated?: boolean;
 }

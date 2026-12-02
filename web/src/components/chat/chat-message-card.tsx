@@ -67,6 +67,8 @@ export function ChatMessageCard({ turn }: ChatMessageCardProps) {
               agentName={turn.invoked_agent}
               toolSuite={turn.tool_suite}
               tokens={turn.total_tokens}
+              cacheReadTokens={turn.cache_read_tokens}
+              memoriesUsed={turn.memories_used}
               aiCredits={turn.total_ai_credits}
               latencyMs={turn.total_latency_ms}
               piiRedactions={turn.agent_run?.telemetry.pii_redactions}

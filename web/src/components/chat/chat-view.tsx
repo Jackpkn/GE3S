@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, RotateCcw, Sparkles, Square } from "lucide-react";
+import { ArrowUp, Brain, Loader2, Sparkles, Square } from "lucide-react";
 import { ChatMessageCard } from "@/components/chat/chat-message-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,15 +20,28 @@ import { consumeSSE } from "@/lib/sse-client";
 
 interface ChatViewProps {
   agents: AgentSpec[];
+  threadId: string | null;
+  initialTurns: ChatTurn[];
+  loadingThread?: boolean;
+  onThreadResolved?: (threadId: string) => void;
   onRunComplete?: () => void;
 }
 
-export function ChatView({ agents, onRunComplete }: ChatViewProps) {
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+export function ChatView({
+  agents,
+  threadId,
+  initialTurns,
+  loadingThread = false,
+  onThreadResolved,
+  onRunComplete,
+}: ChatViewProps) {
+  const [turns, setTurns] = useState<ChatTurn[]>(initialTurns);
   const [input, setInput] = useState("");
   const [preferredAgent, setPreferredAgent] = useState<string>("auto");
+  const [useMemory, setUseMemory] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const activeThreadIdRef = useRef<string | null>(threadId);
   const bottomRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -83,8 +96,10 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
           message: trimmed,
+          thread_id: activeThreadIdRef.current,
           history: nextHistory,
           preferred_agent: preferredAgent === "auto" ? null : preferredAgent,
+          use_memory: useMemory,
         }),
         signal: controller.signal,
       });
@@ -103,6 +118,16 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
             updateAssistantTurn(assistantId, (prev) => ({
               ...prev,
               statusText: evt.data.message,
+            }));
+            break;
+          case "thread":
+            if (evt.data.thread_id) {
+              activeThreadIdRef.current = evt.data.thread_id;
+              onThreadResolved?.(evt.data.thread_id);
+            }
+            updateAssistantTurn(assistantId, (prev) => ({
+              ...prev,
+              memories_used: evt.data.memories_used,
             }));
             break;
           case "routing":
@@ -130,6 +155,10 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
             }));
             break;
           case "done":
+            if (evt.data.thread_id) {
+              activeThreadIdRef.current = evt.data.thread_id;
+              onThreadResolved?.(evt.data.thread_id);
+            }
             updateAssistantTurn(assistantId, (prev) => ({
               ...prev,
               streaming: false,
@@ -139,6 +168,8 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
               invoked_agent: evt.data.invoked_agent ?? prev.invoked_agent,
               tool_suite: evt.data.tool_suite ?? prev.tool_suite,
               total_tokens: evt.data.total_tokens,
+              cache_read_tokens: evt.data.cache_read_tokens,
+              memories_used: evt.data.memories_used ?? prev.memories_used,
               total_ai_credits: evt.data.total_ai_credits,
               total_latency_ms: evt.data.total_latency_ms,
               warnings: evt.data.warnings,
@@ -187,23 +218,16 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
   }
 
   return (
-    <div className="flex h-[calc(100vh-11.5rem)] min-h-[540px] flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-foreground">GE³S AI Conversational Layer</h2>
-          <p className="text-xs text-muted-foreground">
-            Live SSE streaming assistant routing natural language to task-specific agents via
-            server-side <span className="font-mono">X-API-Key</span>.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <div className="flex h-[calc(100vh-5.75rem)] min-h-[520px] flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Select
             value={preferredAgent}
             onValueChange={(val) => {
               if (val) setPreferredAgent(val);
             }}
           >
-            <SelectTrigger className="w-64 bg-card text-xs">
+            <SelectTrigger className="h-8 w-60 bg-card text-xs">
               <SelectValue placeholder="Auto-route across 10 agents" />
             </SelectTrigger>
             <SelectContent>
@@ -215,36 +239,44 @@ export function ChatView({ agents, onRunComplete }: ChatViewProps) {
               ))}
             </SelectContent>
           </Select>
-          {turns.length > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                stopStreaming();
-                setTurns([]);
-                setError(null);
-              }}
-              className="gap-1.5 text-xs"
-            >
-              <RotateCcw className="size-3.5" />
-              New chat
-            </Button>
-          )}
+
+          <Button
+            type="button"
+            variant={useMemory ? "secondary" : "outline"}
+            size="sm"
+            onClick={() => setUseMemory((prev) => !prev)}
+            className={`h-8 gap-1.5 text-xs ${
+              useMemory ? "border border-primary/25 bg-primary/10 text-primary" : "text-muted-foreground"
+            }`}
+            title="Toggle cross-thread organization memory retrieval and extraction"
+          >
+            <Brain className="size-3.5" />
+            Memory {useMemory ? "On" : "Off"}
+          </Button>
         </div>
+
+        <span className="font-mono text-[11px] text-muted-foreground">
+          Prefix-cached · XML sandboxed
+        </span>
       </div>
 
       <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border-border/80 bg-card/60">
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          {turns.length === 0 ? (
+          {loadingThread ? (
+            <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-4 animate-spin text-primary" />
+              Loading thread history...
+            </div>
+          ) : turns.length === 0 ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center justify-center py-8 text-center">
               <div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/20">
                 <Sparkles className="size-5" />
               </div>
               <h3 className="text-base font-semibold">Ask GE³S AI about emissions, ESG, or risk</h3>
               <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
-                Describe an activity, disclosure, climate asset, or supplier scenario in plain
-                English. GE³S AI extracts structured parameters, runs the matching task agent, and
-                streams verified outputs live with token and credit telemetry.
+                Each conversation is saved as a multi-agent thread in the sidebar. Organization
+                facts, preferred EF sources, and verified outcomes persist across threads in Org
+                Memory.
               </p>
               <div className="mt-6 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {CHAT_STARTERS.map((starter) => (

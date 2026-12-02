@@ -59,6 +59,8 @@ export interface ChatTurn {
   tool_suite?: string | null;
   agent_run?: RunEnvelope | null;
   total_tokens?: number;
+  cache_read_tokens?: number;
+  memories_used?: number;
   total_ai_credits?: number;
   total_latency_ms?: number;
   warnings?: string[];
@@ -66,6 +68,14 @@ export interface ChatTurn {
 
 export type ChatStreamEvent =
   | { event: "status"; data: { message: string } }
+  | {
+      event: "thread";
+      data: {
+        thread_id: string;
+        title: string;
+        memories_used: number;
+      };
+    }
   | {
       event: "routing";
       data: {
@@ -87,18 +97,73 @@ export type ChatStreamEvent =
   | {
       event: "done";
       data: {
+        thread_id?: string | null;
         mode: "invoke_agent" | "direct_answer" | "clarify";
         routing_reasoning: string;
         invoked_agent?: string | null;
         tool_suite?: string | null;
         router_tokens: number;
         total_tokens: number;
+        cache_read_tokens?: number;
+        cache_write_tokens?: number;
         total_ai_credits: number;
         total_latency_ms: number;
+        memories_used?: number;
+        prompt_version?: string | null;
         warnings: string[];
       };
     }
   | { event: "error"; data: { code?: string; message: string } };
+
+export interface ChatThreadSummary {
+  thread_id: string;
+  namespace: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+  message_count: number;
+  tool_suites: string[];
+  invoked_agents: string[];
+}
+
+export interface ThreadMessageRecord {
+  message_id: string;
+  thread_id: string;
+  role: "user" | "assistant";
+  content: string;
+  created_at: string;
+  mode?: "invoke_agent" | "direct_answer" | "clarify" | null;
+  routing_reasoning?: string | null;
+  invoked_agent?: string | null;
+  tool_suite?: string | null;
+  agent_run?: RunEnvelope | null;
+  total_tokens?: number | null;
+  cache_read_tokens?: number | null;
+  total_ai_credits?: number | null;
+  total_latency_ms?: number | null;
+  warnings?: string[];
+}
+
+export interface ChatThreadDetail extends ChatThreadSummary {
+  messages: ThreadMessageRecord[];
+}
+
+export type MemoryCategory = "semantic" | "preference" | "episodic";
+
+export interface MemoryRecord {
+  memory_id: string;
+  namespace: string;
+  memory_key: string;
+  category: MemoryCategory;
+  content: string;
+  source_thread_id: string | null;
+  source_agent: string | null;
+  confidence: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type WorkspaceSection = "chat" | "workbench" | "pipeline" | "telemetry" | "memory";
 
 export interface ChatApiResponse {
   reply: string;

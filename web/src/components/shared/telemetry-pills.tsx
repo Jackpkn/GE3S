@@ -1,12 +1,14 @@
 "use client";
 
-import { Clock, Coins, Cpu, ShieldCheck, ShieldAlert } from "lucide-react";
+import { Brain, Clock, Coins, Cpu, ShieldAlert, ShieldCheck, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 interface TelemetryPillsProps {
   agentName?: string | null;
   toolSuite?: string | null;
   tokens?: number;
+  cacheReadTokens?: number;
+  memoriesUsed?: number;
   aiCredits?: number;
   latencyMs?: number;
   piiRedactions?: number;
@@ -17,6 +19,8 @@ export function TelemetryPills({
   agentName,
   toolSuite,
   tokens,
+  cacheReadTokens,
+  memoriesUsed,
   aiCredits,
   latencyMs,
   piiRedactions,
@@ -41,6 +45,21 @@ export function TelemetryPills({
       {typeof tokens === "number" && (
         <Badge variant="outline" className="gap-1 text-muted-foreground">
           {tokens.toLocaleString()} tok
+        </Badge>
+      )}
+      {typeof cacheReadTokens === "number" && cacheReadTokens > 0 && (
+        <Badge
+          variant="outline"
+          className="gap-1 border-emerald-200 bg-emerald-50/70 text-emerald-800"
+        >
+          <Zap className="size-3" />
+          {cacheReadTokens.toLocaleString()} cached
+        </Badge>
+      )}
+      {typeof memoriesUsed === "number" && memoriesUsed > 0 && (
+        <Badge variant="outline" className="gap-1 border-teal-200 bg-teal-50/70 text-teal-800">
+          <Brain className="size-3" />
+          {memoriesUsed} mem
         </Badge>
       )}
       {typeof aiCredits === "number" && (
